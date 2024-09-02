@@ -1,0 +1,9 @@
+{
+  "name": "json-transform-dsl",
+  "version": "0.0.0",
+  "description": "A small, safe expression language for transforming JSON",
+  "type": "module",
+  "license": "MIT",
+  "author": "typeof-mozarella",
+  "scripts": {}
+}
