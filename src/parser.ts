@@ -1,6 +1,6 @@
 import { DslError, type Span } from "./errors.js";
 import { isKeyword, tokenize, type Token, type TokenType } from "./lexer.js";
-import type { BinaryOp, Node, Segment } from "./ast.js";
+import type { ArrayItem, BinaryOp, Binding, Node, ObjectEntry, Param, Segment } from "./ast.js";
 
 // binding powers, higher binds tighter
 const INFIX: Partial<Record<TokenType, number>> = {
@@ -100,6 +100,9 @@ class Parser {
       case "null":
         return { type: "Literal", value: null, span };
       case "ident":
+        if (this.peek().type === "=>") {
+          return this.lambdaBody([{ name: t.text, span }], span);
+        }
         return { type: "Ident", name: t.text, span };
       case ".": {
         const input: Node = { type: "Input", span };
@@ -111,10 +114,48 @@ class Parser {
         return input;
       }
       case "(": {
+        // TODO this breaks on (x) + 1
+        const n = this.tokens[this.pos];
+        const n2 = this.tokens[this.pos + 1];
+        if ((n.type === ")" ) || (n.type === "ident" && (n2.type === "," || n2.type === ")"))) {
+          const params: Param[] = [];
+          while (this.peek().type !== ")") {
+            const id = this.expect("ident", "a parameter name");
+            params.push({ name: id.text, span: { start: id.start, end: id.end } });
+            if (this.peek().type !== ")") this.expect(",");
+          }
+          this.next();
+          this.expect("=>");
+          return this.lambdaBody(params, span);
+        }
         const inner = this.expression(0);
         this.expect(")");
         this.grouped.add(inner);
         return inner;
+      }
+      case "[":
+        return this.array(span);
+      case "{":
+        return this.object(span);
+      case "if": {
+        const cond = this.expression(0);
+        this.expect("then");
+        const then = this.expression(0);
+        this.expect("else");
+        const otherwise = this.expression(0);
+        return { type: "If", cond, then, else: otherwise, span: join(span, otherwise.span) };
+      }
+      case "let": {
+        const bindings: Binding[] = [];
+        do {
+          const id = this.expect("ident", "a variable name");
+          this.expect("=");
+          const value = this.expression(0);
+          bindings.push({ name: id.text, nameSpan: { start: id.start, end: id.end }, value });
+        } while (this.peek().type === "," && this.next());
+        this.expect("in");
+        const body = this.expression(0);
+        return { type: "Let", bindings, body, span: join(span, body.span) };
       }
       case "-":
       case "not": {
@@ -124,6 +165,50 @@ class Parser {
       default:
         throw this.unexpected(t, "an expression");
     }
+  }
+
+  lambdaBody(params: Param[], start: Span): Node {
+    if (this.peek().type === "=>") this.next();
+    const body = this.expression(0);
+    return { type: "Lambda", params, body, span: join(start, body.span) };
+  }
+
+  array(open: Span): Node {
+    const items: ArrayItem[] = [];
+    while (this.peek().type !== "]") {
+      const t = this.peek();
+      if (t.type === "...") {
+        this.next();
+        const value = this.expression(0);
+        items.push({ kind: "spread", value, span: join(t, value.span) });
+      } else {
+        items.push({ kind: "item", value: this.expression(0) });
+      }
+      if (this.peek().type !== "]") this.expect(",", "',' or ']'");
+    }
+    const close = this.next();
+    return { type: "Array", items, span: join(open, close) };
+  }
+
+  object(open: Span): Node {
+    const entries: ObjectEntry[] = [];
+    while (this.peek().type !== "}") {
+      const t = this.next();
+      if (t.type === "...") {
+        const value = this.expression(0);
+        entries.push({ kind: "spread", value, span: join(t, value.span) });
+      } else if (t.type === "ident" || t.type === "str") {
+        const key = t.type === "str" ? (t.value as string) : t.text;
+        this.expect(":");
+        const value = this.expression(0);
+        entries.push({ kind: "pair", key, keySpan: { start: t.start, end: t.end }, value });
+      } else {
+        throw this.unexpected(t, "a key");
+      }
+      if (this.peek().type !== "}") this.expect(",", "',' or '}'");
+    }
+    const close = this.next();
+    return { type: "Object", entries, span: join(open, close) };
   }
 
   postfix(left: Node): Node {
