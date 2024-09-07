@@ -1,6 +1,6 @@
 import { DslError, type Span } from "./errors.js";
-import { tokenize, type Token, type TokenType } from "./lexer.js";
-import type { BinaryOp, Node } from "./ast.js";
+import { isKeyword, tokenize, type Token, type TokenType } from "./lexer.js";
+import type { BinaryOp, Node, Segment } from "./ast.js";
 
 // binding powers, higher binds tighter
 const INFIX: Partial<Record<TokenType, number>> = {
@@ -36,6 +36,8 @@ export function parse(src: string): Node {
 
 class Parser {
   private pos = 0;
+  // nodes that came out of parentheses; a path continuing after `(...)` starts a new path
+  private readonly grouped = new WeakSet<Node>();
 
   constructor(private readonly tokens: Token[]) {}
 
@@ -67,6 +69,10 @@ class Parser {
     let left = this.prefix();
     while (true) {
       const t = this.peek();
+      if (t.type === "." || t.type === "[" || t.type === "(") {
+        left = this.postfix(left);
+        continue;
+      }
       const bp = INFIX[t.type];
       if (bp === undefined || bp <= minBp) break;
       this.next();
@@ -95,9 +101,19 @@ class Parser {
         return { type: "Literal", value: null, span };
       case "ident":
         return { type: "Ident", name: t.text, span };
+      case ".": {
+        const input: Node = { type: "Input", span };
+        const n = this.peek();
+        if (n.type === "ident" || n.type === "str" || isKeywordToken(n)) {
+          const seg = this.fieldAfterDot(span);
+          return { type: "Path", base: input, segments: [seg], span: join(span, seg.span) };
+        }
+        return input;
+      }
       case "(": {
         const inner = this.expression(0);
         this.expect(")");
+        this.grouped.add(inner);
         return inner;
       }
       case "-":
@@ -109,4 +125,45 @@ class Parser {
         throw this.unexpected(t, "an expression");
     }
   }
+
+  postfix(left: Node): Node {
+    const t = this.next();
+    if (t.type === "(") {
+      const args: Node[] = [];
+      while (this.peek().type !== ")") {
+        args.push(this.expression(0));
+        if (this.peek().type !== ")") this.expect(",", "',' or ')'");
+      }
+      const close = this.next();
+      return { type: "Call", callee: left, args, span: join(left.span, close) };
+    }
+    let seg: Segment;
+    if (t.type === ".") {
+      seg = this.fieldAfterDot(t);
+    } else {
+      const index = this.expression(0);
+      const close = this.expect("]");
+      seg = { kind: "index", index, span: join(t, close) };
+    }
+    if (left.type === "Path" && !this.grouped.has(left)) {
+      return { ...left, segments: [...left.segments, seg], span: join(left.span, seg.span) };
+    }
+    return { type: "Path", base: left, segments: [seg], span: join(left.span, seg.span) };
+  }
+
+  // the '.' has already been consumed
+  fieldAfterDot(dot: Span): Segment {
+    const t = this.next();
+    if (t.type === "ident" || isKeywordToken(t)) {
+      return { kind: "field", name: t.text, span: join(dot, t) };
+    }
+    if (t.type === "str") {
+      return { kind: "field", name: t.value as string, span: join(dot, t) };
+    }
+    throw this.unexpected(t, "a field name");
+  }
+}
+
+function isKeywordToken(t: Token): boolean {
+  return isKeyword(t.type);
 }
