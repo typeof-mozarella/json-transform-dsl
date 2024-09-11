@@ -37,6 +37,7 @@ export type ArrayItem = { kind: "item"; value: Node } | { kind: "spread"; value:
 
 export type ObjectEntry =
   | { kind: "pair"; key: string; keySpan: Span; value: Node }
+  | { kind: "computed"; key: Node; value: Node }
   | { kind: "spread"; value: Node; span: Span };
 
 export type Node =

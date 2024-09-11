@@ -114,10 +114,7 @@ class Parser {
         return input;
       }
       case "(": {
-        // TODO this breaks on (x) + 1
-        const n = this.tokens[this.pos];
-        const n2 = this.tokens[this.pos + 1];
-        if ((n.type === ")" ) || (n.type === "ident" && (n2.type === "," || n2.type === ")"))) {
+        if (this.atLambdaParams()) {
           const params: Param[] = [];
           while (this.peek().type !== ")") {
             const id = this.expect("ident", "a parameter name");
@@ -125,7 +122,6 @@ class Parser {
             if (this.peek().type !== ")") this.expect(",");
           }
           this.next();
-          this.expect("=>");
           return this.lambdaBody(params, span);
         }
         const inner = this.expression(0);
@@ -167,8 +163,21 @@ class Parser {
     }
   }
 
+  // called right after '(' - looks ahead for `ident, ident) =>` without consuming anything
+  atLambdaParams(): boolean {
+    let i = this.pos;
+    if (this.tokens[i].type === ")") return this.tokens[i + 1].type === "=>";
+    while (this.tokens[i].type === "ident") {
+      const sep = this.tokens[i + 1].type;
+      if (sep === ")") return this.tokens[i + 2].type === "=>";
+      if (sep !== ",") return false;
+      i += 2;
+    }
+    return false;
+  }
+
   lambdaBody(params: Param[], start: Span): Node {
-    if (this.peek().type === "=>") this.next();
+    this.expect("=>");
     const body = this.expression(0);
     return { type: "Lambda", params, body, span: join(start, body.span) };
   }
@@ -197,11 +206,21 @@ class Parser {
       if (t.type === "...") {
         const value = this.expression(0);
         entries.push({ kind: "spread", value, span: join(t, value.span) });
-      } else if (t.type === "ident" || t.type === "str") {
-        const key = t.type === "str" ? (t.value as string) : t.text;
+      } else if (t.type === "[") {
+        const key = this.expression(0);
+        this.expect("]");
         this.expect(":");
-        const value = this.expression(0);
-        entries.push({ kind: "pair", key, keySpan: { start: t.start, end: t.end }, value });
+        entries.push({ kind: "computed", key, value: this.expression(0) });
+      } else if (t.type === "ident" || t.type === "str" || isKeywordToken(t)) {
+        const key = t.type === "str" ? (t.value as string) : t.text;
+        const keySpan = { start: t.start, end: t.end };
+        if (t.type === "ident" && this.peek().type !== ":") {
+          // shorthand {name} == {name: name}
+          entries.push({ kind: "pair", key, keySpan, value: { type: "Ident", name: key, span: keySpan } });
+        } else {
+          this.expect(":");
+          entries.push({ kind: "pair", key, keySpan, value: this.expression(0) });
+        }
       } else {
         throw this.unexpected(t, "a key");
       }
