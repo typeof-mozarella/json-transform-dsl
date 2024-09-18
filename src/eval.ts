@@ -25,17 +25,23 @@ function evalNode(node: Node, input: Value, env: Map<string, Value>): Value {
       return env.get(node.name)!;
     }
     case "Path": {
-      let v = evalNode(node.base, input, env);
+      // after a wildcard the remaining segments run on every element (a projection)
+      let values = [evalNode(node.base, input, env)];
+      let projected = false;
       for (const seg of node.segments) {
-        if (v === null) return null;
-        if (seg.kind === "field") {
-          v = (v as any)[seg.name] ?? null;
-        } else {
-          const i = evalNode(seg.index, input, env);
-          v = (v as any)[i as any] ?? null;
+        if (seg.kind === "wildcard") {
+          projected = true;
+          values = values.flatMap((v) => {
+            if (Array.isArray(v)) return v;
+            if (v !== null && typeof v === "object") return Object.values(v);
+            return [];
+          });
+          continue;
         }
+        const key = seg.kind === "field" ? seg.name : evalNode(seg.index, input, env);
+        values = values.map((v) => (v === null ? null : ((v as any)[key as any] ?? null)));
       }
-      return v;
+      return projected ? values : values[0];
     }
     case "Unary": {
       const v = evalNode(node.operand, input, env);

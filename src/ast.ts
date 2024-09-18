@@ -20,7 +20,8 @@ export type UnaryOp = "-" | "not";
 
 export type Segment =
   | { kind: "field"; name: string; span: Span }
-  | { kind: "index"; index: Node; span: Span };
+  | { kind: "index"; index: Node; span: Span }
+  | { kind: "wildcard"; span: Span };
 
 export interface Param {
   name: string;

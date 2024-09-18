@@ -107,7 +107,7 @@ class Parser {
       case ".": {
         const input: Node = { type: "Input", span };
         const n = this.peek();
-        if (n.type === "ident" || n.type === "str" || isKeywordToken(n)) {
+        if (n.type === "ident" || n.type === "str" || n.type === "*" || isKeywordToken(n)) {
           const seg = this.fieldAfterDot(span);
           return { type: "Path", base: input, segments: [seg], span: join(span, seg.span) };
         }
@@ -244,6 +244,10 @@ class Parser {
     let seg: Segment;
     if (t.type === ".") {
       seg = this.fieldAfterDot(t);
+    } else if (this.peek().type === "*" && this.tokens[this.pos + 1].type === "]") {
+      this.next();
+      const close = this.next();
+      seg = { kind: "wildcard", span: join(t, close) };
     } else {
       const index = this.expression(0);
       const close = this.expect("]");
@@ -263,6 +267,9 @@ class Parser {
     }
     if (t.type === "str") {
       return { kind: "field", name: t.value as string, span: join(dot, t) };
+    }
+    if (t.type === "*") {
+      return { kind: "wildcard", span: join(dot, t) };
     }
     throw this.unexpected(t, "a field name");
   }
