@@ -1,0 +1,249 @@
+import type { BinaryOp, Node } from "./ast.js";
+import { DslError, type Span } from "./errors.js";
+import { parse } from "./parser.js";
+import {
+  Lambda,
+  Scope,
+  deepEqual,
+  isObject,
+  truthy,
+  typeOf,
+  type JsonValue,
+  type Value,
+  type ValueObject,
+} from "./values.js";
+
+export function evaluate(src: string, input: unknown): JsonValue {
+  return run(parse(src), input);
+}
+
+export function run(ast: Node, input: unknown): JsonValue {
+  const interp = new Interpreter(input as Value);
+  return toJson(interp.eval(ast, null), ast.span);
+}
+
+function fail(message: string, span: Span): never {
+  throw new DslError("runtime", message, span);
+}
+
+function toJson(v: Value, span: Span): JsonValue {
+  if (v instanceof Lambda) fail("result contains a function", span);
+  if (Array.isArray(v)) return v.map((x) => toJson(x, span));
+  if (isObject(v)) {
+    const out: { [key: string]: JsonValue } = {};
+    for (const k of Object.keys(v)) out[k] = toJson(v[k], span);
+    return out;
+  }
+  return v;
+}
+
+export class Interpreter {
+  constructor(private readonly input: Value) {}
+
+  eval(node: Node, scope: Scope | null): Value {
+    switch (node.type) {
+      case "Literal":
+        return node.value;
+      case "Input":
+        return this.input;
+      case "Ident": {
+        const v = scope?.lookup(node.name);
+        if (v === undefined) fail(`unknown variable '${node.name}'`, node.span);
+        return v;
+      }
+      case "Path":
+        return this.path(node, scope);
+      case "Call": {
+        const fn = this.eval(node.callee, scope);
+        const args = node.args.map((a) => this.eval(a, scope));
+        return this.call(fn, args, node.span);
+      }
+      case "Unary": {
+        const v = this.eval(node.operand, scope);
+        if (node.op === "not") return !truthy(v);
+        if (typeof v !== "number") fail(`cannot negate ${typeOf(v)}`, node.span);
+        return -v;
+      }
+      case "Binary":
+        return this.binary(node.op, node.left, node.right, scope, node.span);
+      case "Pipe":
+        fail("pipes are not implemented yet", node.span);
+        break;
+      case "If":
+        return truthy(this.eval(node.cond, scope))
+          ? this.eval(node.then, scope)
+          : this.eval(node.else, scope);
+      case "Let": {
+        let inner = scope;
+        // each binding sees the ones before it
+        for (const b of node.bindings) {
+          const value = this.eval(b.value, inner);
+          inner = new Scope(inner, new Map([[b.name, value]]));
+        }
+        return this.eval(node.body, inner);
+      }
+      case "Lambda":
+        return new Lambda(
+          node.params.map((p) => p.name),
+          node.body,
+          scope,
+        );
+      case "Array": {
+        const out: Value[] = [];
+        for (const item of node.items) {
+          const v = this.eval(item.value, scope);
+          if (item.kind === "item") {
+            out.push(v);
+          } else {
+            if (!Array.isArray(v)) fail(`cannot spread ${typeOf(v)} into an array`, item.span);
+            out.push(...v);
+          }
+        }
+        return out;
+      }
+      case "Object": {
+        const out: ValueObject = {};
+        for (const e of node.entries) {
+          if (e.kind === "spread") {
+            const v = this.eval(e.value, scope);
+            if (v === null) continue;
+            if (!isObject(v)) fail(`cannot spread ${typeOf(v)} into an object`, e.span);
+            for (const k of Object.keys(v)) out[k] = v[k];
+          } else if (e.kind === "pair") {
+            out[e.key] = this.eval(e.value, scope);
+          } else {
+            const key = this.eval(e.key, scope);
+            if (typeof key !== "string") fail(`object keys must be strings, got ${typeOf(key)}`, e.key.span);
+            out[key] = this.eval(e.value, scope);
+          }
+        }
+        return out;
+      }
+    }
+  }
+
+  call(fn: Value, args: Value[], span: Span): Value {
+    if (!(fn instanceof Lambda)) fail(`${typeOf(fn)} is not a function`, span);
+    // missing arguments are null, extra ones are ignored (map passes the index too)
+    const vars = new Map<string, Value>();
+    fn.params.forEach((p, i) => vars.set(p, args[i] ?? null));
+    return this.eval(fn.body, new Scope(fn.scope, vars));
+  }
+
+  private path(node: Extract<Node, { type: "Path" }>, scope: Scope | null): Value {
+    // after a wildcard the remaining segments run on every element (a projection)
+    let values = [this.eval(node.base, scope)];
+    let projected = false;
+    for (const seg of node.segments) {
+      if (seg.kind === "wildcard") {
+        projected = true;
+        values = values.flatMap((v): Value[] => {
+          if (Array.isArray(v)) return v;
+          if (isObject(v)) return Object.values(v);
+          if (v === null) return [];
+          return fail(`cannot use * on ${typeOf(v)}`, seg.span);
+        });
+      } else if (seg.kind === "field") {
+        values = values.map((v) => this.field(v, seg.name, seg.span));
+      } else {
+        const key = this.eval(seg.index, scope);
+        values = values.map((v) => this.index(v, key, seg.span));
+      }
+    }
+    return projected ? values : values[0];
+  }
+
+  private field(v: Value, name: string, span: Span): Value {
+    if (v === null) return null;
+    if (isObject(v)) return v[name] ?? null;
+    if (Array.isArray(v)) fail(`cannot read field '${name}' of an array (did you mean [*].${name}?)`, span);
+    return fail(`cannot read field '${name}' of ${typeOf(v)}`, span);
+  }
+
+  private index(v: Value, key: Value, span: Span): Value {
+    if (v === null) return null;
+    if (typeof key === "string") return this.field(v, key, span);
+    if (typeof key !== "number" || !Number.isInteger(key)) {
+      fail(`index must be an integer or a string, got ${typeOf(key)}`, span);
+    }
+    if (Array.isArray(v) || typeof v === "string") {
+      const i = key < 0 ? v.length + key : key;
+      return v[i] ?? null;
+    }
+    return fail(`cannot index ${typeOf(v)} with a number`, span);
+  }
+
+  private binary(op: BinaryOp, l: Node, r: Node, scope: Scope | null, span: Span): Value {
+    if (op === "and") return truthy(this.eval(l, scope)) && truthy(this.eval(r, scope));
+    if (op === "or") return truthy(this.eval(l, scope)) || truthy(this.eval(r, scope));
+    if (op === "??") {
+      const left = this.eval(l, scope);
+      return left !== null ? left : this.eval(r, scope);
+    }
+    const a = this.eval(l, scope);
+    const b = this.eval(r, scope);
+    switch (op) {
+      case "==":
+        return deepEqual(a, b);
+      case "!=":
+        return !deepEqual(a, b);
+      case "<":
+      case "<=":
+      case ">":
+      case ">=":
+        return compare(op, a, b, span);
+      case "+":
+        if (typeof a === "string" && typeof b === "string") return a + b;
+        if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+        return arith(op, a, b, span);
+      default:
+        return arith(op, a, b, span);
+    }
+  }
+}
+
+function compare(op: "<" | "<=" | ">" | ">=", a: Value, b: Value, span: Span): boolean {
+  if (!((typeof a === "number" && typeof b === "number") || (typeof a === "string" && typeof b === "string"))) {
+    fail(`cannot compare ${typeOf(a)} with ${typeOf(b)}`, span);
+  }
+  switch (op) {
+    case "<":
+      return a < b;
+    case "<=":
+      return a <= b;
+    case ">":
+      return a > b;
+    case ">=":
+      return a >= b;
+  }
+}
+
+function arith(op: BinaryOp, a: Value, b: Value, span: Span): number {
+  if (typeof a !== "number" || typeof b !== "number") {
+    fail(`cannot apply '${op}' to ${typeOf(a)} and ${typeOf(b)}`, span);
+  }
+  let out: number;
+  switch (op) {
+    case "+":
+      out = a + b;
+      break;
+    case "-":
+      out = a - b;
+      break;
+    case "*":
+      out = a * b;
+      break;
+    case "/":
+      if (b === 0) fail("division by zero", span);
+      out = a / b;
+      break;
+    case "%":
+      if (b === 0) fail("division by zero", span);
+      out = a % b;
+      break;
+    default:
+      fail(`unknown operator '${op}'`, span);
+  }
+  if (!Number.isFinite(out)) fail("number out of range", span);
+  return out;
+}

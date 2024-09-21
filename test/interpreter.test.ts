@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate } from "../src/eval.js";
+import { evaluate } from "../src/interpreter.js";
 
 const input = {
   name: "Ada",
@@ -20,7 +20,7 @@ describe("evaluate", () => {
   });
 
   it("reads paths", () => {
-    expect(evaluate(".", input)).toBe(input);
+    expect(evaluate(".", input)).toEqual(input);
     expect(evaluate(".name", input)).toBe("Ada");
     expect(evaluate(".orders[1].total", input)).toBe(25);
     expect(evaluate('.meta["b"]', input)).toBe(2);
@@ -68,5 +68,56 @@ describe("evaluate", () => {
       b: 2,
       key: true,
     });
+  });
+});
+
+describe("let and lambdas", () => {
+  it("binds variables", () => {
+    expect(evaluate("let x = 2, y = x * 3 in x + y", null)).toBe(8);
+  });
+
+  it("shadows outer bindings", () => {
+    expect(evaluate("let x = 1 in let x = x + 1 in x", null)).toBe(2);
+  });
+
+  it("calls lambdas with closures", () => {
+    expect(evaluate("let k = 10, add = x => x + k in add(5)", null)).toBe(15);
+    expect(evaluate("let f = (a, b) => a * b in f(3, 4)", null)).toBe(12);
+  });
+
+  it("fills missing arguments with null", () => {
+    expect(evaluate("let f = (a, b) => b in f(1)", null)).toBe(null);
+  });
+
+  it("refuses to return functions", () => {
+    expect(() => evaluate("x => x", null)).toThrow(/result contains a function/);
+  });
+
+  it("refuses to call non-functions", () => {
+    expect(() => evaluate("let f = 1 in f(2)", null)).toThrow(/number is not a function/);
+  });
+});
+
+describe("strict operators", () => {
+  it("does not coerce", () => {
+    expect(() => evaluate('"a" + 1', null)).toThrow(/cannot apply '\+' to string and number/);
+    expect(() => evaluate('1 < "2"', null)).toThrow(/cannot compare number with string/);
+  });
+
+  it("concatenates strings and arrays", () => {
+    expect(evaluate('"a" + "b"', null)).toBe("ab");
+    expect(evaluate("[1] + [2, 3]", null)).toEqual([1, 2, 3]);
+  });
+
+  it("rejects division by zero", () => {
+    expect(() => evaluate("1 / 0", null)).toThrow(/division by zero/);
+  });
+
+  it("explains field access on arrays", () => {
+    expect(() => evaluate(".orders.id", input)).toThrow(/did you mean \[\*\]\.id/);
+  });
+
+  it("supports negative indices", () => {
+    expect(evaluate(".tags[-1]", input)).toBe("y");
   });
 });
