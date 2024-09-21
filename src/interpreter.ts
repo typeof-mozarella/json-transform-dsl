@@ -72,9 +72,17 @@ export class Interpreter implements Runtime {
       }
       case "Binary":
         return this.binary(node.op, node.left, node.right, scope, node.span);
-      case "Pipe":
-        fail("pipes are not implemented yet", node.span);
-        break;
+      case "Pipe": {
+        // `x | f(a, b)` is f(x, a, b); anything else on the right must evaluate to a function
+        const left = this.eval(node.left, scope);
+        const r = node.right;
+        if (r.type === "Call") {
+          const fn = this.eval(r.callee, scope);
+          const args = r.args.map((a) => this.eval(a, scope));
+          return this.call(fn, [left, ...args], r.span);
+        }
+        return this.call(this.eval(r, scope), [left], r.span);
+      }
       case "If":
         return truthy(this.eval(node.cond, scope))
           ? this.eval(node.then, scope)

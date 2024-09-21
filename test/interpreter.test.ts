@@ -147,3 +147,25 @@ describe("map / filter / reduce", () => {
     expect(evaluate("let map = 3 in map + 1", null)).toBe(4);
   });
 });
+
+describe("pipes", () => {
+  it("passes the left side as the first argument", () => {
+    expect(evaluate(".orders | map(o => o.id)", input)).toEqual([1, 2]);
+    expect(
+      evaluate(".orders | filter(o => o.total > 5) | map(o => o.total) | reduce((a, b) => a + b, 0)", input),
+    ).toBe(35);
+  });
+
+  it("calls a bare function value", () => {
+    expect(evaluate("let double = x => x * 2 in 21 | double", null)).toBe(42);
+    expect(evaluate("4 | (x => x + 1)", null)).toBe(5);
+  });
+
+  it("lets a lambda body contain pipes", () => {
+    expect(evaluate(".orders | map(o => o.items | map(i => i.sku))", input)).toEqual([["a", "b"], ["c"]]);
+  });
+
+  it("complains when the right side is not callable", () => {
+    expect(() => evaluate("1 | 2", null)).toThrow(/number is not a function/);
+  });
+});
