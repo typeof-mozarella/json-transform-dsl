@@ -1,8 +1,9 @@
 import type { Node } from "./ast.js";
+import type { Span } from "./errors.js";
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
-export type Value = null | boolean | number | string | Value[] | ValueObject | Lambda;
+export type Value = null | boolean | number | string | Value[] | ValueObject | Lambda | Builtin;
 
 export interface ValueObject {
   [key: string]: Value;
@@ -31,12 +32,29 @@ export class Lambda {
   ) {}
 }
 
+export interface Runtime {
+  call(fn: Value, args: Value[], span: Span): Value;
+}
+
+export class Builtin {
+  constructor(
+    readonly name: string,
+    readonly minArgs: number,
+    readonly maxArgs: number,
+    readonly impl: (args: Value[], rt: Runtime, span: Span) => Value,
+  ) {}
+}
+
+export function isFunction(v: Value): v is Lambda | Builtin {
+  return v instanceof Lambda || v instanceof Builtin;
+}
+
 export type TypeName = "null" | "boolean" | "number" | "string" | "array" | "object" | "function";
 
 export function typeOf(v: Value): TypeName {
   if (v === null) return "null";
   if (Array.isArray(v)) return "array";
-  if (v instanceof Lambda) return "function";
+  if (isFunction(v)) return "function";
   return typeof v as "boolean" | "number" | "string" | "object";
 }
 

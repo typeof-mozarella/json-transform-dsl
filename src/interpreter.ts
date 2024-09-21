@@ -1,14 +1,18 @@
 import type { BinaryOp, Node } from "./ast.js";
 import { DslError, type Span } from "./errors.js";
 import { parse } from "./parser.js";
+import { BUILTINS } from "./builtins.js";
 import {
+  Builtin,
   Lambda,
   Scope,
   deepEqual,
   isObject,
   truthy,
   typeOf,
+  isFunction,
   type JsonValue,
+  type Runtime,
   type Value,
   type ValueObject,
 } from "./values.js";
@@ -27,7 +31,7 @@ function fail(message: string, span: Span): never {
 }
 
 function toJson(v: Value, span: Span): JsonValue {
-  if (v instanceof Lambda) fail("result contains a function", span);
+  if (isFunction(v)) fail("result contains a function", span);
   if (Array.isArray(v)) return v.map((x) => toJson(x, span));
   if (isObject(v)) {
     const out: { [key: string]: JsonValue } = {};
@@ -37,7 +41,7 @@ function toJson(v: Value, span: Span): JsonValue {
   return v;
 }
 
-export class Interpreter {
+export class Interpreter implements Runtime {
   constructor(private readonly input: Value) {}
 
   eval(node: Node, scope: Scope | null): Value {
@@ -47,7 +51,9 @@ export class Interpreter {
       case "Input":
         return this.input;
       case "Ident": {
-        const v = scope?.lookup(node.name);
+        // not ?? - a variable can legitimately hold null
+        let v = scope?.lookup(node.name);
+        if (v === undefined) v = BUILTINS.get(node.name);
         if (v === undefined) fail(`unknown variable '${node.name}'`, node.span);
         return v;
       }
@@ -123,6 +129,13 @@ export class Interpreter {
   }
 
   call(fn: Value, args: Value[], span: Span): Value {
+    if (fn instanceof Builtin) {
+      if (args.length < fn.minArgs || args.length > fn.maxArgs) {
+        const want = fn.minArgs === fn.maxArgs ? `${fn.minArgs}` : `${fn.minArgs}-${fn.maxArgs}`;
+        fail(`${fn.name}() takes ${want} argument(s), got ${args.length}`, span);
+      }
+      return fn.impl(args, this, span);
+    }
     if (!(fn instanceof Lambda)) fail(`${typeOf(fn)} is not a function`, span);
     // missing arguments are null, extra ones are ignored (map passes the index too)
     const vars = new Map<string, Value>();

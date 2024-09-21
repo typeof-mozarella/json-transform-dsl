@@ -121,3 +121,29 @@ describe("strict operators", () => {
     expect(evaluate(".tags[-1]", input)).toBe("y");
   });
 });
+
+describe("map / filter / reduce", () => {
+  it("maps with the index", () => {
+    expect(evaluate("map(.orders, o => o.total * 2)", input)).toEqual([20, 50]);
+    expect(evaluate("map(.tags, (t, i) => i)", input)).toEqual([0, 1]);
+  });
+
+  it("filters by truthiness", () => {
+    expect(evaluate("filter(.orders, o => o.total > 15)[*].id", input)).toEqual([2]);
+    expect(evaluate("filter([1, null, false, 0, \"\"], x => x)", null)).toEqual([1, 0, ""]);
+  });
+
+  it("reduces", () => {
+    expect(evaluate("reduce(.orders, (acc, o) => acc + o.total, 0)", input)).toBe(35);
+  });
+
+  it("checks arity and argument types", () => {
+    expect(() => evaluate("map(.orders)", input)).toThrow(/map\(\) takes 2 argument\(s\), got 1/);
+    expect(() => evaluate("map(.name, x => x)", input)).toThrow(/map\(\) expects an array, got string/);
+    expect(() => evaluate("map(.orders, 1)", input)).toThrow(/expects a function/);
+  });
+
+  it("lets variables shadow builtins", () => {
+    expect(evaluate("let map = 3 in map + 1", null)).toBe(4);
+  });
+});
