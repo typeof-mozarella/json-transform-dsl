@@ -17,12 +17,22 @@ import {
   type ValueObject,
 } from "./values.js";
 
-export function evaluate(src: string, input: unknown): JsonValue {
-  return run(parse(src), input);
+export interface EvalOptions {
+  // rough budget of evaluation steps; every node costs 1, builtins charge per element
+  fuel?: number;
+  // max nesting of evaluation (AST depth + call depth)
+  maxDepth?: number;
 }
 
-export function run(ast: Node, input: unknown): JsonValue {
-  const interp = new Interpreter(input as Value);
+export const DEFAULT_FUEL = 1_000_000;
+export const DEFAULT_MAX_DEPTH = 500;
+
+export function evaluate(src: string, input: unknown, options: EvalOptions = {}): JsonValue {
+  return run(parse(src), input, options);
+}
+
+export function run(ast: Node, input: unknown, options: EvalOptions = {}): JsonValue {
+  const interp = new Interpreter(input as Value, options);
   return toJson(interp.eval(ast, null), ast.span);
 }
 
@@ -42,9 +52,36 @@ function toJson(v: Value, span: Span): JsonValue {
 }
 
 export class Interpreter implements Runtime {
-  constructor(private readonly input: Value) {}
+  private fuel: number;
+  private readonly maxDepth: number;
+  private depth = 0;
+
+  constructor(
+    private readonly input: Value,
+    options: EvalOptions = {},
+  ) {
+    this.fuel = options.fuel ?? DEFAULT_FUEL;
+    this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
+  }
+
+  tick(cost: number, span: Span): void {
+    this.fuel -= cost;
+    if (this.fuel < 0) throw new DslError("limit", "fuel exhausted", span);
+  }
 
   eval(node: Node, scope: Scope | null): Value {
+    this.tick(1, node.span);
+    if (++this.depth > this.maxDepth) {
+      throw new DslError("limit", `maximum depth (${this.maxDepth}) exceeded`, node.span);
+    }
+    try {
+      return this.evalNode(node, scope);
+    } finally {
+      this.depth--;
+    }
+  }
+
+  private evalNode(node: Node, scope: Scope | null): Value {
     switch (node.type) {
       case "Literal":
         return node.value;

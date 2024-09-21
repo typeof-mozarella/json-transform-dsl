@@ -19,16 +19,19 @@ const defs = [
   new Builtin("map", 2, 2, ([xs, f], rt, span) => {
     const items = array("map", xs, span);
     fn("map", f, span);
+    rt.tick(items.length, span);
     return items.map((x, i) => rt.call(f, [x, i], span));
   }),
   new Builtin("filter", 2, 2, ([xs, f], rt, span) => {
     const items = array("filter", xs, span);
     fn("filter", f, span);
+    rt.tick(items.length, span);
     return items.filter((x, i) => truthy(rt.call(f, [x, i], span)));
   }),
   new Builtin("reduce", 3, 3, ([xs, f, init], rt, span) => {
     const items = array("reduce", xs, span);
     fn("reduce", f, span);
+    rt.tick(items.length, span);
     let acc = init;
     items.forEach((x, i) => {
       acc = rt.call(f, [acc, x, i], span);

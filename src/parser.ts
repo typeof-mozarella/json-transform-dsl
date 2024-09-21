@@ -23,6 +23,9 @@ const INFIX: Partial<Record<TokenType, number>> = {
 
 const PREFIX_BP = 90;
 
+// keeps hostile input like "((((((...." from blowing the JS stack
+const MAX_NESTING = 256;
+
 function join(a: Span, b: Span): Span {
   return { start: a.start, end: b.end };
 }
@@ -36,6 +39,7 @@ export function parse(src: string): Node {
 
 class Parser {
   private pos = 0;
+  private nesting = 0;
   // nodes that came out of parentheses; a path continuing after `(...)` starts a new path
   private readonly grouped = new WeakSet<Node>();
 
@@ -66,6 +70,18 @@ class Parser {
   }
 
   expression(minBp: number): Node {
+    if (++this.nesting > MAX_NESTING) {
+      const t = this.peek();
+      throw new DslError("syntax", "expression is nested too deeply", { start: t.start, end: t.end });
+    }
+    try {
+      return this.expressionInner(minBp);
+    } finally {
+      this.nesting--;
+    }
+  }
+
+  private expressionInner(minBp: number): Node {
     let left = this.prefix();
     while (true) {
       const t = this.peek();

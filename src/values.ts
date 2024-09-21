@@ -34,6 +34,8 @@ export class Lambda {
 
 export interface Runtime {
   call(fn: Value, args: Value[], span: Span): Value;
+  // charge fuel for work done outside the evaluator (loops in builtins etc.)
+  tick(cost: number, span: Span): void;
 }
 
 export class Builtin {
