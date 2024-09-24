@@ -64,6 +64,45 @@ export function isObject(v: Value): v is ValueObject {
   return typeOf(v) === "object";
 }
 
+// Only own properties are ever visible: `.constructor`, `.__proto__`, `.toString` are just
+// missing fields, not a way into the host.
+export function getOwn(obj: ValueObject, key: string): Value {
+  return Object.hasOwn(obj, key) ? obj[key] : null;
+}
+
+// plain assignment would hit the __proto__ setter for that key
+export function setOwn(obj: ValueObject, key: string, value: Value): void {
+  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+function isPlainObject(v: object): boolean {
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+// Checks that host input is plain JSON data before the evaluator touches it.
+// Returns a description of the first problem, or null.
+export function findNonJson(v: unknown, path = "$"): string | null {
+  if (v === null || typeof v === "string" || typeof v === "boolean") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? null : `${path} is not a finite number`;
+  if (typeof v !== "object") return `${path} is a ${typeof v}`;
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const err = findNonJson(v[i], `${path}[${i}]`);
+      if (err) return err;
+    }
+    return null;
+  }
+  if (!isPlainObject(v)) return `${path} is not a plain object`;
+  for (const key of Object.keys(v)) {
+    const desc = Object.getOwnPropertyDescriptor(v, key)!;
+    if (!("value" in desc)) return `${path}.${key} is an accessor property`;
+    const err = findNonJson(desc.value, `${path}.${key}`);
+    if (err) return err;
+  }
+  return null;
+}
+
 export function truthy(v: Value): boolean {
   return v !== null && v !== false;
 }

@@ -7,7 +7,10 @@ import {
   Lambda,
   Scope,
   deepEqual,
+  findNonJson,
+  getOwn,
   isObject,
+  setOwn,
   truthy,
   typeOf,
   isFunction,
@@ -32,6 +35,8 @@ export function evaluate(src: string, input: unknown, options: EvalOptions = {})
 }
 
 export function run(ast: Node, input: unknown, options: EvalOptions = {}): JsonValue {
+  const problem = findNonJson(input);
+  if (problem) throw new DslError("runtime", `input is not plain JSON: ${problem}`);
   const interp = new Interpreter(input as Value, options);
   return toJson(interp.eval(ast, null), ast.span);
 }
@@ -45,7 +50,7 @@ function toJson(v: Value, span: Span): JsonValue {
   if (Array.isArray(v)) return v.map((x) => toJson(x, span));
   if (isObject(v)) {
     const out: { [key: string]: JsonValue } = {};
-    for (const k of Object.keys(v)) out[k] = toJson(v[k], span);
+    for (const k of Object.keys(v)) setOwn(out, k, toJson(v[k], span));
     return out;
   }
   return v;
@@ -159,13 +164,13 @@ export class Interpreter implements Runtime {
             const v = this.eval(e.value, scope);
             if (v === null) continue;
             if (!isObject(v)) fail(`cannot spread ${typeOf(v)} into an object`, e.span);
-            for (const k of Object.keys(v)) out[k] = v[k];
+            for (const k of Object.keys(v)) setOwn(out, k, v[k]);
           } else if (e.kind === "pair") {
-            out[e.key] = this.eval(e.value, scope);
+            setOwn(out, e.key, this.eval(e.value, scope));
           } else {
             const key = this.eval(e.key, scope);
             if (typeof key !== "string") fail(`object keys must be strings, got ${typeOf(key)}`, e.key.span);
-            out[key] = this.eval(e.value, scope);
+            setOwn(out, key, this.eval(e.value, scope));
           }
         }
         return out;
@@ -213,7 +218,7 @@ export class Interpreter implements Runtime {
 
   private field(v: Value, name: string, span: Span): Value {
     if (v === null) return null;
-    if (isObject(v)) return v[name] ?? null;
+    if (isObject(v)) return getOwn(v, name);
     if (Array.isArray(v)) fail(`cannot read field '${name}' of an array (did you mean [*].${name}?)`, span);
     return fail(`cannot read field '${name}' of ${typeOf(v)}`, span);
   }
