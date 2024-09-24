@@ -1,0 +1,50 @@
+import { DslError, type Span } from "./errors.js";
+
+export interface LineCol {
+  line: number; // 1-based
+  col: number; // 1-based
+}
+
+export function lineCol(src: string, offset: number): LineCol {
+  let line = 1;
+  let lineStart = 0;
+  for (let i = 0; i < offset && i < src.length; i++) {
+    if (src[i] === "\n") {
+      line++;
+      lineStart = i + 1;
+    }
+  }
+  return { line, col: offset - lineStart + 1 };
+}
+
+// Renders the source line of `span` with a ^^^ marker under it:
+//
+//   error: cannot apply '+' to string and number
+//    --> 1:1
+//     |
+//   1 | .name + 1
+//     | ^^^^^^^^^
+export function codeFrame(src: string, span: Span, message: string, label = "error"): string {
+  const { line, col } = lineCol(src, span.start);
+  const lines = src.split("\n");
+  const text = lines[line - 1] ?? "";
+  const gutter = String(line).length;
+  const pad = " ".repeat(gutter);
+  // spans can run over several lines, only the first one is underlined
+  const width = Math.max(1, Math.min(span.end - span.start, text.length - (col - 1)));
+  return [
+    `${label}: ${message}`,
+    `${pad}--> ${line}:${col}`,
+    `${pad} |`,
+    `${line} | ${text}`,
+    `${pad} | ${" ".repeat(col - 1)}${"^".repeat(width)}`,
+  ].join("\n");
+}
+
+export function formatError(src: string, err: unknown): string {
+  if (err instanceof DslError) {
+    if (!err.span) return `error: ${err.message}`;
+    return codeFrame(src, err.span, err.message);
+  }
+  return `error: ${String(err)}`;
+}
