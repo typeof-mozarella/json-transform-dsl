@@ -104,7 +104,7 @@ export class Interpreter implements Runtime {
       case "Call": {
         const fn = this.eval(node.callee, scope);
         const args = node.args.map((a) => this.eval(a, scope));
-        return this.call(fn, args, node.span);
+        return this.invoke(fn, args, node.span, true);
       }
       case "Unary": {
         const v = this.eval(node.operand, scope);
@@ -121,9 +121,9 @@ export class Interpreter implements Runtime {
         if (r.type === "Call") {
           const fn = this.eval(r.callee, scope);
           const args = r.args.map((a) => this.eval(a, scope));
-          return this.call(fn, [left, ...args], r.span);
+          return this.invoke(fn, [left, ...args], r.span, true);
         }
-        return this.call(this.eval(r, scope), [left], r.span);
+        return this.invoke(this.eval(r, scope), [left], r.span, true);
       }
       case "If":
         return truthy(this.eval(node.cond, scope))
@@ -178,8 +178,14 @@ export class Interpreter implements Runtime {
     }
   }
 
+  // used by builtins: map(xs, upper) calls upper(x, i), so extra args are dropped
   call(fn: Value, args: Value[], span: Span): Value {
+    return this.invoke(fn, args, span, false);
+  }
+
+  private invoke(fn: Value, args: Value[], span: Span, strict: boolean): Value {
     if (fn instanceof Builtin) {
+      if (!strict && args.length > fn.maxArgs) args = args.slice(0, fn.maxArgs);
       if (args.length < fn.minArgs || args.length > fn.maxArgs) {
         const want = fn.minArgs === fn.maxArgs ? `${fn.minArgs}` : `${fn.minArgs}-${fn.maxArgs}`;
         fail(`${fn.name}() takes ${want} argument(s), got ${args.length}`, span);
