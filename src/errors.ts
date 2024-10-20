@@ -3,7 +3,7 @@ export interface Span {
   end: number;
 }
 
-export type ErrorKind = "syntax" | "runtime" | "limit";
+export type ErrorKind = 'syntax' | 'runtime' | 'limit';
 
 export class DslError extends Error {
   readonly kind: ErrorKind;
@@ -11,7 +11,7 @@ export class DslError extends Error {
 
   constructor(kind: ErrorKind, message: string, span?: Span) {
     super(message);
-    this.name = "DslError";
+    this.name = 'DslError';
     this.kind = kind;
     this.span = span;
   }

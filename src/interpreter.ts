@@ -1,7 +1,7 @@
-import type { BinaryOp, Node } from "./ast.js";
-import { DslError, type Span } from "./errors.js";
-import { parse } from "./parser.js";
-import { BUILTINS } from "./builtins.js";
+import type { BinaryOp, Node } from './ast.js';
+import { DslError, type Span } from './errors.js';
+import { parse } from './parser.js';
+import { BUILTINS } from './builtins.js';
 import {
   Builtin,
   Lambda,
@@ -18,7 +18,7 @@ import {
   type Runtime,
   type Value,
   type ValueObject,
-} from "./values.js";
+} from './values.js';
 
 export interface EvalOptions {
   // rough budget of evaluation steps; every node costs 1, builtins charge per element
@@ -36,17 +36,17 @@ export function evaluate(src: string, input: unknown, options: EvalOptions = {})
 
 export function run(ast: Node, input: unknown, options: EvalOptions = {}): JsonValue {
   const problem = findNonJson(input);
-  if (problem) throw new DslError("runtime", `input is not plain JSON: ${problem}`);
+  if (problem) throw new DslError('runtime', `input is not plain JSON: ${problem}`);
   const interp = new Interpreter(input as Value, options);
   return toJson(interp.eval(ast, null), ast.span);
 }
 
 function fail(message: string, span: Span): never {
-  throw new DslError("runtime", message, span);
+  throw new DslError('runtime', message, span);
 }
 
 function toJson(v: Value, span: Span): JsonValue {
-  if (isFunction(v)) fail("result contains a function", span);
+  if (isFunction(v)) fail('result contains a function', span);
   if (Array.isArray(v)) return v.map((x) => toJson(x, span));
   if (isObject(v)) {
     const out: { [key: string]: JsonValue } = {};
@@ -71,13 +71,13 @@ export class Interpreter implements Runtime {
 
   tick(cost: number, span: Span): void {
     this.fuel -= cost;
-    if (this.fuel < 0) throw new DslError("limit", "fuel exhausted", span);
+    if (this.fuel < 0) throw new DslError('limit', 'fuel exhausted', span);
   }
 
   eval(node: Node, scope: Scope | null): Value {
     this.tick(1, node.span);
     if (++this.depth > this.maxDepth) {
-      throw new DslError("limit", `maximum depth (${this.maxDepth}) exceeded`, node.span);
+      throw new DslError('limit', `maximum depth (${this.maxDepth}) exceeded`, node.span);
     }
     try {
       return this.evalNode(node, scope);
@@ -88,48 +88,48 @@ export class Interpreter implements Runtime {
 
   private evalNode(node: Node, scope: Scope | null): Value {
     switch (node.type) {
-      case "Literal":
+      case 'Literal':
         return node.value;
-      case "Input":
+      case 'Input':
         return this.input;
-      case "Ident": {
+      case 'Ident': {
         // not ?? - a variable can legitimately hold null
         let v = scope?.lookup(node.name);
         if (v === undefined) v = BUILTINS.get(node.name);
         if (v === undefined) fail(`unknown variable '${node.name}'`, node.span);
         return v;
       }
-      case "Path":
+      case 'Path':
         return this.path(node, scope);
-      case "Call": {
+      case 'Call': {
         const fn = this.eval(node.callee, scope);
         const args = node.args.map((a) => this.eval(a, scope));
         return this.invoke(fn, args, node.span, true);
       }
-      case "Unary": {
+      case 'Unary': {
         const v = this.eval(node.operand, scope);
-        if (node.op === "not") return !truthy(v);
-        if (typeof v !== "number") fail(`cannot negate ${typeOf(v)}`, node.span);
+        if (node.op === 'not') return !truthy(v);
+        if (typeof v !== 'number') fail(`cannot negate ${typeOf(v)}`, node.span);
         return -v;
       }
-      case "Binary":
+      case 'Binary':
         return this.binary(node.op, node.left, node.right, scope, node.span);
-      case "Pipe": {
+      case 'Pipe': {
         // `x | f(a, b)` is f(x, a, b); anything else on the right must evaluate to a function
         const left = this.eval(node.left, scope);
         const r = node.right;
-        if (r.type === "Call") {
+        if (r.type === 'Call') {
           const fn = this.eval(r.callee, scope);
           const args = r.args.map((a) => this.eval(a, scope));
           return this.invoke(fn, [left, ...args], r.span, true);
         }
         return this.invoke(this.eval(r, scope), [left], r.span, true);
       }
-      case "If":
+      case 'If':
         return truthy(this.eval(node.cond, scope))
           ? this.eval(node.then, scope)
           : this.eval(node.else, scope);
-      case "Let": {
+      case 'Let': {
         let inner = scope;
         // each binding sees the ones before it
         for (const b of node.bindings) {
@@ -138,17 +138,17 @@ export class Interpreter implements Runtime {
         }
         return this.eval(node.body, inner);
       }
-      case "Lambda":
+      case 'Lambda':
         return new Lambda(
           node.params.map((p) => p.name),
           node.body,
           scope,
         );
-      case "Array": {
+      case 'Array': {
         const out: Value[] = [];
         for (const item of node.items) {
           const v = this.eval(item.value, scope);
-          if (item.kind === "item") {
+          if (item.kind === 'item') {
             out.push(v);
           } else {
             if (!Array.isArray(v)) fail(`cannot spread ${typeOf(v)} into an array`, item.span);
@@ -157,19 +157,20 @@ export class Interpreter implements Runtime {
         }
         return out;
       }
-      case "Object": {
+      case 'Object': {
         const out: ValueObject = {};
         for (const e of node.entries) {
-          if (e.kind === "spread") {
+          if (e.kind === 'spread') {
             const v = this.eval(e.value, scope);
             if (v === null) continue;
             if (!isObject(v)) fail(`cannot spread ${typeOf(v)} into an object`, e.span);
             for (const k of Object.keys(v)) setOwn(out, k, v[k]);
-          } else if (e.kind === "pair") {
+          } else if (e.kind === 'pair') {
             setOwn(out, e.key, this.eval(e.value, scope));
           } else {
             const key = this.eval(e.key, scope);
-            if (typeof key !== "string") fail(`object keys must be strings, got ${typeOf(key)}`, e.key.span);
+            if (typeof key !== 'string')
+              fail(`object keys must be strings, got ${typeOf(key)}`, e.key.span);
             setOwn(out, key, this.eval(e.value, scope));
           }
         }
@@ -199,12 +200,12 @@ export class Interpreter implements Runtime {
     return this.eval(fn.body, new Scope(fn.scope, vars));
   }
 
-  private path(node: Extract<Node, { type: "Path" }>, scope: Scope | null): Value {
+  private path(node: Extract<Node, { type: 'Path' }>, scope: Scope | null): Value {
     // after a wildcard the remaining segments run on every element (a projection)
     let values = [this.eval(node.base, scope)];
     let projected = false;
     for (const seg of node.segments) {
-      if (seg.kind === "wildcard") {
+      if (seg.kind === 'wildcard') {
         projected = true;
         values = values.flatMap((v): Value[] => {
           if (Array.isArray(v)) return v;
@@ -212,7 +213,7 @@ export class Interpreter implements Runtime {
           if (v === null) return [];
           return fail(`cannot use * on ${typeOf(v)}`, seg.span);
         });
-      } else if (seg.kind === "field") {
+      } else if (seg.kind === 'field') {
         values = values.map((v) => this.field(v, seg.name, seg.span));
       } else {
         const key = this.eval(seg.index, scope);
@@ -225,17 +226,18 @@ export class Interpreter implements Runtime {
   private field(v: Value, name: string, span: Span): Value {
     if (v === null) return null;
     if (isObject(v)) return getOwn(v, name);
-    if (Array.isArray(v)) fail(`cannot read field '${name}' of an array (did you mean [*].${name}?)`, span);
+    if (Array.isArray(v))
+      fail(`cannot read field '${name}' of an array (did you mean [*].${name}?)`, span);
     return fail(`cannot read field '${name}' of ${typeOf(v)}`, span);
   }
 
   private index(v: Value, key: Value, span: Span): Value {
     if (v === null) return null;
-    if (typeof key === "string") return this.field(v, key, span);
-    if (typeof key !== "number" || !Number.isInteger(key)) {
+    if (typeof key === 'string') return this.field(v, key, span);
+    if (typeof key !== 'number' || !Number.isInteger(key)) {
       fail(`index must be an integer or a string, got ${typeOf(key)}`, span);
     }
-    if (Array.isArray(v) || typeof v === "string") {
+    if (Array.isArray(v) || typeof v === 'string') {
       const i = key < 0 ? v.length + key : key;
       return v[i] ?? null;
     }
@@ -243,26 +245,26 @@ export class Interpreter implements Runtime {
   }
 
   private binary(op: BinaryOp, l: Node, r: Node, scope: Scope | null, span: Span): Value {
-    if (op === "and") return truthy(this.eval(l, scope)) && truthy(this.eval(r, scope));
-    if (op === "or") return truthy(this.eval(l, scope)) || truthy(this.eval(r, scope));
-    if (op === "??") {
+    if (op === 'and') return truthy(this.eval(l, scope)) && truthy(this.eval(r, scope));
+    if (op === 'or') return truthy(this.eval(l, scope)) || truthy(this.eval(r, scope));
+    if (op === '??') {
       const left = this.eval(l, scope);
       return left !== null ? left : this.eval(r, scope);
     }
     const a = this.eval(l, scope);
     const b = this.eval(r, scope);
     switch (op) {
-      case "==":
+      case '==':
         return deepEqual(a, b);
-      case "!=":
+      case '!=':
         return !deepEqual(a, b);
-      case "<":
-      case "<=":
-      case ">":
-      case ">=":
+      case '<':
+      case '<=':
+      case '>':
+      case '>=':
         return compare(op, a, b, span);
-      case "+":
-        if (typeof a === "string" && typeof b === "string") return a + b;
+      case '+':
+        if (typeof a === 'string' && typeof b === 'string') return a + b;
         if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
         return arith(op, a, b, span);
       default:
@@ -271,48 +273,53 @@ export class Interpreter implements Runtime {
   }
 }
 
-function compare(op: "<" | "<=" | ">" | ">=", a: Value, b: Value, span: Span): boolean {
-  if (!((typeof a === "number" && typeof b === "number") || (typeof a === "string" && typeof b === "string"))) {
+function compare(op: '<' | '<=' | '>' | '>=', a: Value, b: Value, span: Span): boolean {
+  if (
+    !(
+      (typeof a === 'number' && typeof b === 'number') ||
+      (typeof a === 'string' && typeof b === 'string')
+    )
+  ) {
     fail(`cannot compare ${typeOf(a)} with ${typeOf(b)}`, span);
   }
   switch (op) {
-    case "<":
+    case '<':
       return a < b;
-    case "<=":
+    case '<=':
       return a <= b;
-    case ">":
+    case '>':
       return a > b;
-    case ">=":
+    case '>=':
       return a >= b;
   }
 }
 
 function arith(op: BinaryOp, a: Value, b: Value, span: Span): number {
-  if (typeof a !== "number" || typeof b !== "number") {
+  if (typeof a !== 'number' || typeof b !== 'number') {
     fail(`cannot apply '${op}' to ${typeOf(a)} and ${typeOf(b)}`, span);
   }
   let out: number;
   switch (op) {
-    case "+":
+    case '+':
       out = a + b;
       break;
-    case "-":
+    case '-':
       out = a - b;
       break;
-    case "*":
+    case '*':
       out = a * b;
       break;
-    case "/":
-      if (b === 0) fail("division by zero", span);
+    case '/':
+      if (b === 0) fail('division by zero', span);
       out = a / b;
       break;
-    case "%":
-      if (b === 0) fail("division by zero", span);
+    case '%':
+      if (b === 0) fail('division by zero', span);
       out = a % b;
       break;
     default:
       fail(`unknown operator '${op}'`, span);
   }
-  if (!Number.isFinite(out)) fail("number out of range", span);
+  if (!Number.isFinite(out)) fail('number out of range', span);
   return out;
 }

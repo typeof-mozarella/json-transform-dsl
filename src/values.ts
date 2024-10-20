@@ -1,7 +1,13 @@
-import type { Node } from "./ast.js";
-import type { Span } from "./errors.js";
+import type { Node } from './ast.js';
+import type { Span } from './errors.js';
 
-export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 
 export type Value = null | boolean | number | string | Value[] | ValueObject | Lambda | Builtin;
 
@@ -51,17 +57,17 @@ export function isFunction(v: Value): v is Lambda | Builtin {
   return v instanceof Lambda || v instanceof Builtin;
 }
 
-export type TypeName = "null" | "boolean" | "number" | "string" | "array" | "object" | "function";
+export type TypeName = 'null' | 'boolean' | 'number' | 'string' | 'array' | 'object' | 'function';
 
 export function typeOf(v: Value): TypeName {
-  if (v === null) return "null";
-  if (Array.isArray(v)) return "array";
-  if (isFunction(v)) return "function";
-  return typeof v as "boolean" | "number" | "string" | "object";
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  if (isFunction(v)) return 'function';
+  return typeof v as 'boolean' | 'number' | 'string' | 'object';
 }
 
 export function isObject(v: Value): v is ValueObject {
-  return typeOf(v) === "object";
+  return typeOf(v) === 'object';
 }
 
 // Only own properties are ever visible: `.constructor`, `.__proto__`, `.toString` are just
@@ -82,10 +88,10 @@ function isPlainObject(v: object): boolean {
 
 // Checks that host input is plain JSON data before the evaluator touches it.
 // Returns a description of the first problem, or null.
-export function findNonJson(v: unknown, path = "$"): string | null {
-  if (v === null || typeof v === "string" || typeof v === "boolean") return null;
-  if (typeof v === "number") return Number.isFinite(v) ? null : `${path} is not a finite number`;
-  if (typeof v !== "object") return `${path} is a ${typeof v}`;
+export function findNonJson(v: unknown, path = '$'): string | null {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? null : `${path} is not a finite number`;
+  if (typeof v !== 'object') return `${path} is a ${typeof v}`;
   if (Array.isArray(v)) {
     for (let i = 0; i < v.length; i++) {
       const err = findNonJson(v[i], `${path}[${i}]`);
@@ -96,7 +102,7 @@ export function findNonJson(v: unknown, path = "$"): string | null {
   if (!isPlainObject(v)) return `${path} is not a plain object`;
   for (const key of Object.keys(v)) {
     const desc = Object.getOwnPropertyDescriptor(v, key)!;
-    if (!("value" in desc)) return `${path}.${key} is an accessor property`;
+    if (!('value' in desc)) return `${path}.${key} is an accessor property`;
     const err = findNonJson(desc.value, `${path}.${key}`);
     if (err) return err;
   }
