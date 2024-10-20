@@ -81,6 +81,149 @@ export function dateResult(name: string, v: DateValue, span: Span): string {
   return s;
 }
 
+const FIXED_UNITS: Record<string, number> = {
+  millisecond: 1,
+  second: 1000,
+  minute: 60_000,
+  hour: 3_600_000,
+  day: 86_400_000,
+  week: 7 * 86_400_000,
+};
+
+type Unit = 'year' | 'month' | keyof typeof FIXED_UNITS;
+
+function unitArg(name: string, v: Value, span: Span): Unit {
+  if (typeof v !== 'string') fail(`${name}() expects a unit name, got ${typeOf(v)}`, span);
+  const u = v.endsWith('s') ? v.slice(0, -1) : v;
+  if (u === 'year' || u === 'month' || u in FIXED_UNITS) return u;
+  return fail(
+    `${name}(): unknown unit ${JSON.stringify(v)} (use year, month, week, day, hour, minute, second or millisecond)`,
+    span,
+  );
+}
+
+function intArg(name: string, v: Value, span: Span): number {
+  if (typeof v !== 'number' || !Number.isInteger(v)) {
+    fail(`${name}() expects an integer amount, got ${typeOf(v)}`, span);
+  }
+  return v;
+}
+
+export function addToDate(v: DateValue, amount: number, unit: Unit): DateValue {
+  if (unit === 'month' || unit === 'year') {
+    const d = new Date(v.ms);
+    d.setUTCMonth(d.getUTCMonth() + (unit === 'year' ? amount * 12 : amount));
+    return { ms: d.getTime(), dateOnly: v.dateOnly };
+  }
+  // adding hours to "2024-10-21" gives a timestamp, adding days keeps it a date
+  const dateOnly = v.dateOnly && (unit === 'day' || unit === 'week');
+  return { ms: v.ms + amount * FIXED_UNITS[unit], dateOnly };
+}
+
+// whole months from a to b, truncated toward zero
+function monthDiff(a: number, b: number): number {
+  const da = new Date(a);
+  const db = new Date(b);
+  let months =
+    (db.getUTCFullYear() - da.getUTCFullYear()) * 12 + (db.getUTCMonth() - da.getUTCMonth());
+  // how far into its month each timestamp is
+  const restA = a - utc(da.getUTCFullYear(), da.getUTCMonth() + 1, 1);
+  const restB = b - utc(db.getUTCFullYear(), db.getUTCMonth() + 1, 1);
+  if (months > 0 && restB < restA) months--;
+  if (months < 0 && restB > restA) months++;
+  return months;
+}
+
+export function diffDates(a: DateValue, b: DateValue, unit: Unit): number {
+  if (unit === 'month') return monthDiff(a.ms, b.ms);
+  if (unit === 'year') return Math.trunc(monthDiff(a.ms, b.ms) / 12);
+  return Math.trunc((b.ms - a.ms) / FIXED_UNITS[unit]);
+}
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const FORMAT_RE = /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|mm|ss|SSS/g;
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+
+export function formatDate(v: DateValue, pattern: string): string {
+  const d = new Date(v.ms);
+  return pattern.replace(FORMAT_RE, (tok, literal: string | undefined) => {
+    if (literal !== undefined) return literal;
+    switch (tok) {
+      case 'YYYY':
+        return pad(d.getUTCFullYear(), 4);
+      case 'YY':
+        return pad(d.getUTCFullYear() % 100);
+      case 'MMMM':
+        return MONTHS[d.getUTCMonth()];
+      case 'MMM':
+        return MONTHS[d.getUTCMonth()].slice(0, 3);
+      case 'MM':
+        return pad(d.getUTCMonth() + 1);
+      case 'M':
+        return String(d.getUTCMonth() + 1);
+      case 'DD':
+        return pad(d.getUTCDate());
+      case 'D':
+        return String(d.getUTCDate());
+      case 'dddd':
+        return WEEKDAYS[d.getUTCDay()];
+      case 'ddd':
+        return WEEKDAYS[d.getUTCDay()].slice(0, 3);
+      case 'HH':
+        return pad(d.getUTCHours());
+      case 'H':
+        return String(d.getUTCHours());
+      case 'mm':
+        return pad(d.getUTCMinutes());
+      case 'ss':
+        return pad(d.getUTCSeconds());
+      default:
+        return pad(d.getUTCMilliseconds(), 3);
+    }
+  });
+}
+
+const PARTS = ['year', 'month', 'day', 'hour', 'minute', 'second', 'millisecond', 'weekday'];
+
+function datePart(v: DateValue, part: string): number {
+  const d = new Date(v.ms);
+  switch (part) {
+    case 'year':
+      return d.getUTCFullYear();
+    case 'month':
+      return d.getUTCMonth() + 1;
+    case 'day':
+      return d.getUTCDate();
+    case 'hour':
+      return d.getUTCHours();
+    case 'minute':
+      return d.getUTCMinutes();
+    case 'second':
+      return d.getUTCSeconds();
+    case 'millisecond':
+      return d.getUTCMilliseconds();
+    default:
+      // ISO weekday, Monday = 1 ... Sunday = 7
+      return d.getUTCDay() || 7;
+  }
+}
+
 export const DATE_BUILTINS = [
   new Builtin('parse_date', 1, 1, ([v]) => {
     if (typeof v !== 'string') return null;
@@ -94,5 +237,31 @@ export const DATE_BUILTINS = [
   new Builtin('from_epoch_ms', 1, 1, ([v], _rt, span) => {
     if (typeof v !== 'number') fail(`from_epoch_ms() expects a number, got ${typeOf(v)}`, span);
     return dateResult('from_epoch_ms', { ms: Math.trunc(v), dateOnly: false }, span);
+  }),
+  new Builtin('date_add', 3, 3, ([d, n, u], _rt, span) => {
+    const v = dateArg('date_add', d, span);
+    const out = addToDate(v, intArg('date_add', n, span), unitArg('date_add', u, span));
+    return dateResult('date_add', out, span);
+  }),
+  new Builtin('date_diff', 3, 3, ([a, b, u], _rt, span) =>
+    diffDates(
+      dateArg('date_diff', a, span),
+      dateArg('date_diff', b, span),
+      unitArg('date_diff', u, span),
+    ),
+  ),
+  new Builtin('date_format', 2, 2, ([d, p], rt, span) => {
+    const v = dateArg('date_format', d, span);
+    if (typeof p !== 'string')
+      fail(`date_format() expects a pattern string, got ${typeOf(p)}`, span);
+    rt.tick(p.length, span);
+    return formatDate(v, p);
+  }),
+  new Builtin('date_part', 2, 2, ([d, p], _rt, span) => {
+    const v = dateArg('date_part', d, span);
+    if (typeof p !== 'string' || !PARTS.includes(p)) {
+      fail(`date_part(): part must be one of ${PARTS.join(', ')}`, span);
+    }
+    return datePart(v, p);
   }),
 ];
