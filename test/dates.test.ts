@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { evaluate } from '../src/interpreter.js';
+import { parseIso } from '../src/dates.js';
+
+const ev = (src: string, input: unknown = null) =>
+  evaluate(src, input, { now: () => Date.UTC(2024, 9, 21, 12, 0, 0) });
+
+describe('iso parsing', () => {
+  it('accepts dates and timestamps', () => {
+    expect(parseIso('2024-10-21')).toEqual({ ms: Date.UTC(2024, 9, 21), dateOnly: true });
+    expect(parseIso('2024-10-21T10:30')?.ms).toBe(Date.UTC(2024, 9, 21, 10, 30));
+    expect(parseIso('2024-10-21T10:30:15.5Z')?.ms).toBe(Date.UTC(2024, 9, 21, 10, 30, 15, 500));
+    expect(parseIso('2024-10-21 10:30:15.123456Z')?.ms).toBe(
+      Date.UTC(2024, 9, 21, 10, 30, 15, 123),
+    );
+  });
+
+  it('applies offsets', () => {
+    expect(parseIso('2024-10-21T10:00:00+02:00')?.ms).toBe(Date.UTC(2024, 9, 21, 8));
+    expect(parseIso('2024-10-21T10:00:00-0530')?.ms).toBe(Date.UTC(2024, 9, 21, 15, 30));
+  });
+
+  it('rejects invalid dates', () => {
+    for (const s of [
+      '2024-13-01',
+      '2023-02-29',
+      '2024-04-31',
+      '2024-10-21T24:00',
+      '2024-10-21T10:60',
+      '21-10-2024',
+      '2024-1-1',
+      'yesterday',
+      '2024-10-21T10:00+25:00',
+    ]) {
+      expect(parseIso(s), s).toBe(null);
+    }
+    expect(parseIso('2024-02-29')).not.toBe(null);
+  });
+
+  it('handles years below 100', () => {
+    expect(ev('parse_date("0099-01-01")')).toBe('0099-01-01');
+  });
+});
+
+describe('date builtins', () => {
+  it('normalizes with parse_date', () => {
+    expect(ev('parse_date("2024-10-21T10:00:00+02:00")')).toBe('2024-10-21T08:00:00.000Z');
+    expect(ev('parse_date("nope")')).toBe(null);
+    expect(ev('parse_date(5)')).toBe(null);
+  });
+
+  it('uses the injected clock', () => {
+    expect(ev('now()')).toBe('2024-10-21T12:00:00.000Z');
+  });
+
+  it('converts epoch milliseconds', () => {
+    expect(ev('to_epoch_ms("1970-01-02")')).toBe(86_400_000);
+    expect(ev('from_epoch_ms(0)')).toBe('1970-01-01T00:00:00.000Z');
+  });
+
+  it('adds fixed units', () => {
+    expect(ev('date_add("2024-10-21", 10, "days")')).toBe('2024-10-31');
+    expect(ev('date_add("2024-10-21", -3, "week")')).toBe('2024-09-30');
+    expect(ev('date_add("2024-10-21", 36, "hours")')).toBe('2024-10-22T12:00:00.000Z');
+    expect(ev('date_add("2024-10-21T23:59:59Z", 1, "second")')).toBe('2024-10-22T00:00:00.000Z');
+  });
+
+  it('adds months and years', () => {
+    expect(ev('date_add("2024-10-15", 3, "months")')).toBe('2025-01-15');
+    expect(ev('date_add("2024-10-15", -1, "year")')).toBe('2023-10-15');
+  });
+
+  it('diffs', () => {
+    expect(ev('date_diff("2024-10-01", "2024-10-21", "days")')).toBe(20);
+    expect(ev('date_diff("2024-10-21", "2024-10-01", "days")')).toBe(-20);
+    expect(ev('date_diff("2024-10-21T00:00Z", "2024-10-21T05:59Z", "hours")')).toBe(5);
+    expect(ev('date_diff("2024-01-15", "2024-03-14", "months")')).toBe(1);
+    expect(ev('date_diff("2024-01-15", "2024-03-15", "months")')).toBe(2);
+    expect(ev('date_diff("2000-06-01", "2024-05-31", "years")')).toBe(23);
+  });
+
+  it('formats', () => {
+    const d = '"2024-10-06T09:05:03.042Z"';
+    expect(ev(`date_format(${d}, "YYYY-MM-DD HH:mm:ss.SSS")`)).toBe('2024-10-06 09:05:03.042');
+    expect(ev(`date_format(${d}, "ddd, D MMM YY")`)).toBe('Sun, 6 Oct 24');
+    expect(ev(`date_format(${d}, "dddd D MMMM [at] H")`)).toBe('Sunday 6 October at 9');
+  });
+
+  it('extracts parts', () => {
+    expect(ev('date_part("2024-10-21T10:30:00Z", "hour")')).toBe(10);
+    expect(ev('date_part("2024-10-20", "weekday")')).toBe(7);
+    expect(ev('date_part("2024-10-21", "weekday")')).toBe(1);
+    expect(() => ev('date_part("2024-10-21", "fortnight")')).toThrow(/part must be one of/);
+  });
+
+  it('explains bad arguments', () => {
+    expect(() => ev('date_add("21.10.2024", 1, "day")')).toThrow(/is not a valid ISO date/);
+    expect(() => ev('date_add("2024-10-21", 1, "decade")')).toThrow(/unknown unit "decade"/);
+    expect(() => ev('date_add("2024-10-21", 1.5, "day")')).toThrow(/integer amount/);
+    expect(() => ev('date_add("9999-12-31", 1, "day")')).toThrow(/out of range/);
+  });
+});
