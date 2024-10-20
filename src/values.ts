@@ -22,11 +22,9 @@ export class Scope {
   ) {}
 
   lookup(name: string): Value | undefined {
-    for (let s: Scope | null = this; s; s = s.parent) {
-      const v = s.vars.get(name);
-      if (v !== undefined) return v;
-    }
-    return undefined;
+    const v = this.vars.get(name);
+    if (v !== undefined) return v;
+    return this.parent?.lookup(name);
   }
 }
 
