@@ -1,3 +1,4 @@
+import { DATE_BUILTINS } from './dates.js';
 import { DslError, type Span } from './errors.js';
 import {
   Builtin,
@@ -349,6 +350,8 @@ const defs = [
 
   // misc
   new Builtin('type', 1, 1, ([v]) => typeOf(v)),
+
+  ...DATE_BUILTINS,
 ];
 
 export const BUILTINS: ReadonlyMap<string, Builtin> = new Map(defs.map((b) => [b.name, b]));

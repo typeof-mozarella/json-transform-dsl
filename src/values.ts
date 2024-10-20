@@ -40,6 +40,8 @@ export interface Runtime {
   call(fn: Value, args: Value[], span: Span): Value;
   // charge fuel for work done outside the evaluator (loops in builtins etc.)
   tick(cost: number, span: Span): void;
+  // epoch ms, injectable so programs stay deterministic in tests
+  now(): number;
 }
 
 export class Builtin {

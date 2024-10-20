@@ -25,6 +25,8 @@ export interface EvalOptions {
   fuel?: number;
   // max nesting of evaluation (AST depth + call depth)
   maxDepth?: number;
+  // clock for now(), epoch milliseconds
+  now?: () => number;
 }
 
 export const DEFAULT_FUEL = 1_000_000;
@@ -60,6 +62,7 @@ export class Interpreter implements Runtime {
   private fuel: number;
   private readonly maxDepth: number;
   private depth = 0;
+  private readonly clock: () => number;
 
   constructor(
     private readonly input: Value,
@@ -67,6 +70,11 @@ export class Interpreter implements Runtime {
   ) {
     this.fuel = options.fuel ?? DEFAULT_FUEL;
     this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
+    this.clock = options.now ?? Date.now;
+  }
+
+  now(): number {
+    return this.clock();
   }
 
   tick(cost: number, span: Span): void {
