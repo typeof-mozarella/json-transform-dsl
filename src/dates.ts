@@ -109,35 +109,51 @@ function intArg(name: string, v: Value, span: Span): number {
   return v;
 }
 
+function addMonths(v: DateValue, months: number): DateValue {
+  const d = new Date(v.ms);
+  const total = d.getUTCFullYear() * 12 + d.getUTCMonth() + months;
+  const y = Math.floor(total / 12);
+  const m = total - y * 12 + 1;
+  // Jan 31 + 1 month is the last day of February, not March 2nd
+  const day = Math.min(d.getUTCDate(), daysInMonth(y, m));
+  const ms = utc(
+    y,
+    m,
+    day,
+    d.getUTCHours(),
+    d.getUTCMinutes(),
+    d.getUTCSeconds(),
+    d.getUTCMilliseconds(),
+  );
+  return { ms, dateOnly: v.dateOnly };
+}
+
 export function addToDate(v: DateValue, amount: number, unit: Unit): DateValue {
   if (unit === 'month' || unit === 'year') {
-    const d = new Date(v.ms);
-    d.setUTCMonth(d.getUTCMonth() + (unit === 'year' ? amount * 12 : amount));
-    return { ms: d.getTime(), dateOnly: v.dateOnly };
+    return addMonths(v, unit === 'year' ? amount * 12 : amount);
   }
   // adding hours to "2024-10-21" gives a timestamp, adding days keeps it a date
   const dateOnly = v.dateOnly && (unit === 'day' || unit === 'week');
   return { ms: v.ms + amount * FIXED_UNITS[unit], dateOnly };
 }
 
-// whole months from a to b, truncated toward zero
-function monthDiff(a: number, b: number): number {
-  const da = new Date(a);
-  const db = new Date(b);
+// whole months from a to b: the largest n where a + n months doesn't pass b,
+// so it always agrees with date_add
+function monthDiff(a: DateValue, b: DateValue): number {
+  const da = new Date(a.ms);
+  const db = new Date(b.ms);
   let months =
     (db.getUTCFullYear() - da.getUTCFullYear()) * 12 + (db.getUTCMonth() - da.getUTCMonth());
-  // how far into its month each timestamp is
-  const restA = a - utc(da.getUTCFullYear(), da.getUTCMonth() + 1, 1);
-  const restB = b - utc(db.getUTCFullYear(), db.getUTCMonth() + 1, 1);
-  if (months > 0 && restB < restA) months--;
-  if (months < 0 && restB > restA) months++;
+  if (months > 0 && addMonths(a, months).ms > b.ms) months--;
+  if (months < 0 && addMonths(a, months).ms < b.ms) months++;
   return months;
 }
 
 export function diffDates(a: DateValue, b: DateValue, unit: Unit): number {
-  if (unit === 'month') return monthDiff(a.ms, b.ms);
-  if (unit === 'year') return Math.trunc(monthDiff(a.ms, b.ms) / 12);
-  return Math.trunc((b.ms - a.ms) / FIXED_UNITS[unit]);
+  if (unit === 'month') return monthDiff(a, b);
+  if (unit === 'year') return Math.trunc(monthDiff(a, b) / 12) || 0;
+  // || 0 turns -0 into 0
+  return Math.trunc((b.ms - a.ms) / FIXED_UNITS[unit]) || 0;
 }
 
 const MONTHS = [

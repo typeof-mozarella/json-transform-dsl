@@ -70,6 +70,22 @@ describe('date builtins', () => {
     expect(ev('date_add("2024-10-15", -1, "year")')).toBe('2023-10-15');
   });
 
+  it('clamps to the end of the month', () => {
+    expect(ev('date_add("2024-01-31", 1, "month")')).toBe('2024-02-29');
+    expect(ev('date_add("2023-01-31", 1, "month")')).toBe('2023-02-28');
+    expect(ev('date_add("2024-03-31", -1, "month")')).toBe('2024-02-29');
+    expect(ev('date_add("2024-02-29", 1, "year")')).toBe('2025-02-28');
+    expect(ev('date_add("2024-01-31T10:00:00Z", 1, "month")')).toBe('2024-02-29T10:00:00.000Z');
+  });
+
+  it('diffs months consistently with date_add', () => {
+    expect(ev('date_diff("2024-01-31", "2024-02-29", "months")')).toBe(1);
+    expect(ev('date_diff("2024-01-31", "2024-02-28", "months")')).toBe(0);
+    expect(ev('date_diff("2024-02-29", "2024-01-31", "months")')).toBe(0);
+    expect(ev('date_diff("2024-10-21T10:00Z", "2024-10-21T09:30Z", "hours")')).toBe(0);
+    expect(ev('date_diff("2024-03-31", "2024-02-29", "months")')).toBe(-1);
+  });
+
   it('diffs', () => {
     expect(ev('date_diff("2024-10-01", "2024-10-21", "days")')).toBe(20);
     expect(ev('date_diff("2024-10-21", "2024-10-01", "days")')).toBe(-20);
