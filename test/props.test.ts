@@ -1,8 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { DslError } from '../src/errors.js';
+import { run } from '../src/interpreter.js';
 import { parse } from '../src/parser.js';
 import { print } from '../src/printer.js';
-import { arbNode, strip } from './arbitrary.js';
+import { findNonJson } from '../src/values.js';
+import { arbInput, arbNode, arbProgram, strip } from './arbitrary.js';
 
 describe('properties', () => {
   it('parse(print(ast)) gives back the same ast', () => {
@@ -12,6 +15,24 @@ describe('properties', () => {
         expect(strip(parse(src)), src).toEqual(strip(ast));
       }),
       { numRuns: 2000 },
+    );
+  });
+
+  it('evaluation either returns plain JSON or throws a DslError', () => {
+    fc.assert(
+      fc.property(arbProgram, arbInput, (ast, input) => {
+        let out: unknown;
+        try {
+          out = run(ast, input, { fuel: 5_000, now: () => 0 });
+        } catch (e) {
+          if (!(e instanceof DslError)) {
+            throw new Error(`${print(ast)} threw ${String(e)}`);
+          }
+          return;
+        }
+        expect(findNonJson(out), print(ast)).toBe(null);
+      }),
+      { numRuns: 3000 },
     );
   });
 });
