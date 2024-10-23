@@ -126,7 +126,13 @@ class Parser {
       case '.': {
         const input: Node = { type: 'Input', span };
         const n = this.peek();
-        if (n.type === 'ident' || n.type === 'str' || n.type === '*' || isKeywordToken(n)) {
+        // `.name` only when the name is glued to the dot: in `if c then . else d` the
+        // `else` is a keyword, and `. * 2` is a multiplication
+        const glued = n.start === t.end;
+        if (
+          glued &&
+          (n.type === 'ident' || n.type === 'str' || n.type === '*' || isKeywordToken(n))
+        ) {
           const seg = this.fieldAfterDot(span);
           return { type: 'Path', base: input, segments: [seg], span: join(span, seg.span) };
         }

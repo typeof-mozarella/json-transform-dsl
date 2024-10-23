@@ -75,6 +75,21 @@ describe('parser', () => {
     });
   });
 
+  it('treats a dot followed by whitespace as the bare input', () => {
+    expect(p('if a then . else b')).toEqual({
+      type: 'If',
+      cond: id('a'),
+      then: { type: 'Input' },
+      else: id('b'),
+    });
+    expect(p('. * 2')).toEqual(bin('*', { type: 'Input' }, lit(2)));
+    expect(p('.*')).toEqual({
+      type: 'Path',
+      base: { type: 'Input' },
+      segments: [{ kind: 'wildcard' }],
+    });
+  });
+
   it('starts a new path after parentheses', () => {
     const node = parse('(.a).b') as Extract<Node, { type: 'Path' }>;
     expect(node.base.type).toBe('Path');
