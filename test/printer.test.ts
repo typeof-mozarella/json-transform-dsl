@@ -14,6 +14,9 @@ describe('printer', () => {
     expect(roundTrip('(1 + 2) * 3')).toBe('(1 + 2) * 3');
     expect(roundTrip('1 + (2 * 3)')).toBe('1 + 2 * 3');
     expect(roundTrip('(.a).b')).toBe('(.a).b');
+    expect(roundTrip('a - (b - c)')).toBe('a - (b - c)');
+    expect(roundTrip('(a - b) - c')).toBe('a - b - c');
+    expect(roundTrip('a | (b | c)')).toBe('a | (b | c)');
     expect(roundTrip('(x => x)(1)')).toBe('(x => x)(1)');
     expect(roundTrip('a | (x => x + 1)')).toBe('a | (x => x + 1)');
   });

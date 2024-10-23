@@ -89,12 +89,14 @@ export function print(node: Node): string {
       return node.op === 'not'
         ? `not ${wrap(node.operand, UNARY_PREC)}`
         : `-${wrap(node.operand, UNARY_PREC)}`;
+    // everything is left associative, so a right operand at the same level needs parens:
+    // a - (b - c) must not come out as a - b - c
     case 'Binary': {
       const p = BINARY_PREC[node.op];
-      return `${wrap(node.left, p)} ${node.op} ${wrap(node.right, p)}`;
+      return `${wrap(node.left, p)} ${node.op} ${wrap(node.right, p + 1)}`;
     }
     case 'Pipe':
-      return `${wrap(node.left, PIPE_PREC)} | ${wrap(node.right, PIPE_PREC)}`;
+      return `${wrap(node.left, PIPE_PREC)} | ${wrap(node.right, PIPE_PREC + 1)}`;
     case 'If':
       return `if ${print(node.cond)} then ${print(node.then)} else ${print(node.else)}`;
     case 'Let': {
