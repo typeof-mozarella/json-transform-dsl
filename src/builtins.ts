@@ -74,6 +74,22 @@ function flat(items: Value[], depth: number): Value[] {
   return out;
 }
 
+// ordering for sort_by keys: numbers, strings, or arrays of those compared element by
+// element; null sorts after everything else
+function compareKeys(a: Value, b: Value, span: Span): number {
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'string' && typeof b === 'string') return a < b ? -1 : a > b ? 1 : 0;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const c = compareKeys(a[i], b[i], span);
+      if (c !== 0) return c;
+    }
+    return a.length - b.length;
+  }
+  return fail(`sort_by() cannot order ${typeOf(a)} against ${typeOf(b)}`, span);
+}
+
 export function toDisplayString(v: Value, span: Span): string {
   if (typeof v === 'string') return v;
   if (v === null || typeof v === 'number' || typeof v === 'boolean') return String(v);
@@ -259,6 +275,37 @@ const defs = [
     if (items.every((x) => typeof x === 'string'))
       return [...items].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     return fail('sort() expects all numbers or all strings; use sort_by for anything else', span);
+  }),
+  new Builtin('sort_by', 2, 3, ([xs, f, order], rt, span) => {
+    const items = array('sort_by', xs, span);
+    fn('sort_by', f, span);
+    if (order != null && order !== 'asc' && order !== 'desc') {
+      fail('sort_by() order must be "asc" or "desc"', span);
+    }
+    const dir = order === 'desc' ? -1 : 1;
+    // n log n comparisons, charge something in that ballpark
+    rt.tick(items.length * Math.max(1, Math.ceil(Math.log2(items.length + 1))), span);
+    const keyed = items.map((x, i) => ({ x, key: rt.call(f, [x, i], span) }));
+    // Array#sort is stable, so equal keys keep their order
+    keyed.sort((a, b) => dir * compareKeys(a.key, b.key, span));
+    return keyed.map((k) => k.x);
+  }),
+  new Builtin('group_by', 2, 2, ([xs, f], rt, span) => {
+    const items = array('group_by', xs, span);
+    fn('group_by', f, span);
+    rt.tick(items.length, span);
+    const out: ValueObject = {};
+    items.forEach((x, i) => {
+      const k = rt.call(f, [x, i], span);
+      if (typeof k !== 'string' && typeof k !== 'number' && typeof k !== 'boolean' && k !== null) {
+        fail(`group_by() keys must be strings, numbers, booleans or null, got ${typeOf(k)}`, span);
+      }
+      const key = String(k);
+      const group = getOwn(out, key);
+      if (Array.isArray(group)) group.push(x);
+      else setOwn(out, key, [x]);
+    });
+    return out;
   }),
   new Builtin('range', 1, 3, ([a, b, step], rt, span) => {
     const [from, to] =
