@@ -160,6 +160,7 @@ export class Interpreter implements Runtime {
             out.push(v);
           } else {
             if (!Array.isArray(v)) fail(`cannot spread ${typeOf(v)} into an array`, item.span);
+            this.tick(v.length, item.span);
             out.push(...v);
           }
         }
@@ -172,7 +173,9 @@ export class Interpreter implements Runtime {
             const v = this.eval(e.value, scope);
             if (v === null) continue;
             if (!isObject(v)) fail(`cannot spread ${typeOf(v)} into an object`, e.span);
-            for (const k of Object.keys(v)) setOwn(out, k, v[k]);
+            const keys = Object.keys(v);
+            this.tick(keys.length, e.span);
+            for (const k of keys) setOwn(out, k, v[k]);
           } else if (e.kind === 'pair') {
             setOwn(out, e.key, this.eval(e.value, scope));
           } else {
@@ -199,7 +202,12 @@ export class Interpreter implements Runtime {
         const want = fn.minArgs === fn.maxArgs ? `${fn.minArgs}` : `${fn.minArgs}-${fn.maxArgs}`;
         fail(`${fn.name}() takes ${want} argument(s), got ${args.length}`, span);
       }
-      return fn.impl(args, this, span);
+      const out = fn.impl(args, this, span);
+      // sum/avg/round/to_number can overflow; Infinity and NaN are not JSON
+      if (typeof out === 'number' && !Number.isFinite(out)) {
+        fail(`${fn.name}(): number out of range`, span);
+      }
+      return out;
     }
     if (!(fn instanceof Lambda)) fail(`${typeOf(fn)} is not a function`, span);
     // missing arguments are null, extra ones are ignored (map passes the index too)
@@ -272,8 +280,16 @@ export class Interpreter implements Runtime {
       case '>=':
         return compare(op, a, b, span);
       case '+':
-        if (typeof a === 'string' && typeof b === 'string') return a + b;
-        if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+        // concatenation is charged by size, otherwise doubling in a reduce() eats all memory
+        // long before the step count notices
+        if (typeof a === 'string' && typeof b === 'string') {
+          this.tick(a.length + b.length, span);
+          return a + b;
+        }
+        if (Array.isArray(a) && Array.isArray(b)) {
+          this.tick(a.length + b.length, span);
+          return [...a, ...b];
+        }
         return arith(op, a, b, span);
       default:
         return arith(op, a, b, span);

@@ -38,3 +38,23 @@ describe('limits', () => {
     expect(() => parse(src)).toThrow(/nested too deeply/);
   });
 });
+
+describe('allocation', () => {
+  it('charges string doubling by size', () => {
+    limitError(() => evaluate('reduce(range(40), (acc, x) => acc + acc, "ab") | length', null));
+  });
+
+  it('charges array doubling by size', () => {
+    limitError(() => evaluate('reduce(range(40), (acc, x) => acc + acc, [1]) | length', null));
+  });
+
+  it('charges replace by output size', () => {
+    const src = 'replace(pad_start("", 2000, "a"), "a", pad_start("", 2000, "b")) | length';
+    limitError(() => evaluate(src, null, { fuel: 100_000 }));
+    expect(evaluate('replace("aaa", "a", "bb")', null)).toBe('bbbbbb');
+  });
+
+  it('charges join by separator size', () => {
+    limitError(() => evaluate('join(range(1000), pad_start("", 1000))', null, { fuel: 100_000 }));
+  });
+});

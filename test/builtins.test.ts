@@ -106,3 +106,23 @@ describe('object builtins', () => {
     ]);
   });
 });
+
+describe('numbers stay finite', () => {
+  it('rejects overflowing builtins', () => {
+    expect(() => ev('sum([1e308, 1e308])')).toThrow(/sum\(\): number out of range/);
+    expect(() => ev('avg([1e308, 1e308])')).toThrow(/out of range/);
+    expect(() => ev('round(1.5, 400)')).toThrow(/round\(\): number out of range/);
+  });
+
+  it('treats unrepresentable numbers as invalid', () => {
+    expect(ev('to_number("1e400")')).toBe(null);
+  });
+});
+
+describe('functions are not data', () => {
+  it('cannot be stringified or deduplicated', () => {
+    expect(() => ev('to_string([x => x])')).toThrow(/cannot convert a function to a string/);
+    expect(() => ev('to_string({f: upper})')).toThrow(/cannot convert a function/);
+    expect(() => ev('unique([upper, upper])')).toThrow(/functions cannot be compared/);
+  });
+});
