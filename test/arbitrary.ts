@@ -232,7 +232,7 @@ const smallLiteral: fc.Arbitrary<Node> = fc
   .map((value) => ({ type: 'Literal', value, span }));
 
 const programBody = makeNode({
-  ident: fc.oneof(fc.constantFrom(...BUILTIN_NAMES), fc.constantFrom('x', 'y', 'acc')),
+  ident: fc.oneof(fc.constantFrom(...BUILTIN_NAMES), fc.constantFrom('x', 'y', 'acc', 'w')),
   field: fc.constantFrom(...FIELDS),
   literal: smallLiteral,
   maxDepth: 5,
@@ -246,6 +246,14 @@ const inputPath = (name: string): Node => ({
   span,
 });
 
+const g: Node = { type: 'Ident', name: 'g', span };
+const selfApply: Node = {
+  type: 'Lambda',
+  params: [{ name: 'g', span }],
+  body: { type: 'Call', callee: g, args: [g], span },
+  span,
+};
+
 // wrapped in a let so the usual variable names are bound to something
 export const arbProgram: fc.Arbitrary<Node> = programBody.map((body) => ({
   type: 'Let',
@@ -253,6 +261,8 @@ export const arbProgram: fc.Arbitrary<Node> = programBody.map((body) => ({
     { name: 'x', nameSpan: span, value: { type: 'Input', span } },
     { name: 'y', nameSpan: span, value: inputPath('items') },
     { name: 'acc', nameSpan: span, value: { type: 'Literal', value: 0, span } },
+    // w(w) never terminates on its own
+    { name: 'w', nameSpan: span, value: selfApply },
   ],
   body,
   span,
