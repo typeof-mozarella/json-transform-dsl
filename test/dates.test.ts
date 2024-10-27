@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from '../src/interpreter.js';
-import { parseIso } from '../src/dates.js';
+import { parseIso } from '../src/stdlib/dates.js';
 
 const ev = (src: string, input: unknown = null) =>
   evaluate(src, input, { now: () => Date.UTC(2024, 9, 21, 12, 0, 0) });

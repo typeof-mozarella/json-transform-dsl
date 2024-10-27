@@ -1,5 +1,5 @@
-import { DslError, type Span } from './errors.js';
-import { Builtin, typeOf, type Value } from './values.js';
+import { DslError, type Span } from '../errors.js';
+import { Builtin, typeOf, type Value } from '../values.js';
 
 // Dates are plain ISO 8601 strings in and out. Everything is computed in UTC;
 // a timestamp without an offset is taken as UTC. No locale data on purpose.
@@ -241,43 +241,77 @@ function datePart(v: DateValue, part: string): number {
 }
 
 export const DATE_BUILTINS = [
-  new Builtin('parse_date', 1, 1, ([v]) => {
-    if (typeof v !== 'string') return null;
-    const d = parseIso(v);
-    return d && formatIso(d);
-  }),
-  new Builtin('now', 0, 0, (_args, rt, span) =>
+  new Builtin(
+    'parse_date',
+    ['s'],
+    "normalized ISO string, or null if s isn't a valid ISO date",
+    ([v]) => {
+      if (typeof v !== 'string') return null;
+      const d = parseIso(v);
+      return d && formatIso(d);
+    },
+  ),
+  new Builtin('now', [], 'current time as an ISO timestamp', (_args, rt, span) =>
     dateResult('now', { ms: rt.now(), dateOnly: false }, span),
   ),
-  new Builtin('to_epoch_ms', 1, 1, ([v], _rt, span) => dateArg('to_epoch_ms', v, span).ms),
-  new Builtin('from_epoch_ms', 1, 1, ([v], _rt, span) => {
-    if (typeof v !== 'number') fail(`from_epoch_ms() expects a number, got ${typeOf(v)}`, span);
-    return dateResult('from_epoch_ms', { ms: Math.trunc(v), dateOnly: false }, span);
-  }),
-  new Builtin('date_add', 3, 3, ([d, n, u], _rt, span) => {
-    const v = dateArg('date_add', d, span);
-    const out = addToDate(v, intArg('date_add', n, span), unitArg('date_add', u, span));
-    return dateResult('date_add', out, span);
-  }),
-  new Builtin('date_diff', 3, 3, ([a, b, u], _rt, span) =>
-    diffDates(
-      dateArg('date_diff', a, span),
-      dateArg('date_diff', b, span),
-      unitArg('date_diff', u, span),
-    ),
+  new Builtin(
+    'to_epoch_ms',
+    ['d'],
+    'milliseconds since 1970-01-01T00:00:00Z',
+    ([v], _rt, span) => dateArg('to_epoch_ms', v, span).ms,
   ),
-  new Builtin('date_format', 2, 2, ([d, p], rt, span) => {
-    const v = dateArg('date_format', d, span);
-    if (typeof p !== 'string')
-      fail(`date_format() expects a pattern string, got ${typeOf(p)}`, span);
-    rt.tick(p.length, span);
-    return formatDate(v, p);
-  }),
-  new Builtin('date_part', 2, 2, ([d, p], _rt, span) => {
-    const v = dateArg('date_part', d, span);
-    if (typeof p !== 'string' || !PARTS.includes(p)) {
-      fail(`date_part(): part must be one of ${PARTS.join(', ')}`, span);
-    }
-    return datePart(v, p);
-  }),
+  new Builtin(
+    'from_epoch_ms',
+    ['ms'],
+    'ISO timestamp from epoch milliseconds',
+    ([v], _rt, span) => {
+      if (typeof v !== 'number') fail(`from_epoch_ms() expects a number, got ${typeOf(v)}`, span);
+      return dateResult('from_epoch_ms', { ms: Math.trunc(v), dateOnly: false }, span);
+    },
+  ),
+  new Builtin(
+    'date_add',
+    ['d', 'amount', 'unit'],
+    'adds whole years, months, weeks, days, hours, minutes, seconds or milliseconds',
+    ([d, n, u], _rt, span) => {
+      const v = dateArg('date_add', d, span);
+      const out = addToDate(v, intArg('date_add', n, span), unitArg('date_add', u, span));
+      return dateResult('date_add', out, span);
+    },
+  ),
+  new Builtin(
+    'date_diff',
+    ['from', 'to', 'unit'],
+    'whole units between two dates, truncated toward zero',
+    ([a, b, u], _rt, span) =>
+      diffDates(
+        dateArg('date_diff', a, span),
+        dateArg('date_diff', b, span),
+        unitArg('date_diff', u, span),
+      ),
+  ),
+  new Builtin(
+    'date_format',
+    ['d', 'pattern'],
+    'YYYY YY MMMM MMM MM M DD D dddd ddd HH H mm ss SSS; [text] is literal',
+    ([d, p], rt, span) => {
+      const v = dateArg('date_format', d, span);
+      if (typeof p !== 'string')
+        fail(`date_format() expects a pattern string, got ${typeOf(p)}`, span);
+      rt.tick(p.length, span);
+      return formatDate(v, p);
+    },
+  ),
+  new Builtin(
+    'date_part',
+    ['d', 'part'],
+    'year, month, day, hour, minute, second, millisecond or weekday (Monday = 1)',
+    ([d, p], _rt, span) => {
+      const v = dateArg('date_part', d, span);
+      if (typeof p !== 'string' || !PARTS.includes(p)) {
+        fail(`date_part(): part must be one of ${PARTS.join(', ')}`, span);
+      }
+      return datePart(v, p);
+    },
+  ),
 ];

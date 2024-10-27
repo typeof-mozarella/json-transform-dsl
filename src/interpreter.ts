@@ -1,7 +1,7 @@
 import type { BinaryOp, Node } from './ast.js';
 import { DslError, type Span } from './errors.js';
 import { parse } from './parser.js';
-import { BUILTINS } from './builtins.js';
+import { BUILTINS } from './stdlib/index.js';
 import {
   Builtin,
   Lambda,

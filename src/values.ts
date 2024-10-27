@@ -45,12 +45,23 @@ export interface Runtime {
 }
 
 export class Builtin {
+  readonly minArgs: number;
+  readonly maxArgs: number;
+
   constructor(
     readonly name: string,
-    readonly minArgs: number,
-    readonly maxArgs: number,
+    // "x?" is optional, "...xs" takes the rest
+    readonly params: string[],
+    readonly doc: string,
     readonly impl: (args: Value[], rt: Runtime, span: Span) => Value,
-  ) {}
+  ) {
+    this.minArgs = params.filter((p) => !p.endsWith('?') && !p.startsWith('...')).length;
+    this.maxArgs = params.some((p) => p.startsWith('...')) ? Infinity : params.length;
+  }
+
+  signature(): string {
+    return `${this.name}(${this.params.join(', ')})`;
+  }
 }
 
 export function isFunction(v: Value): v is Lambda | Builtin {

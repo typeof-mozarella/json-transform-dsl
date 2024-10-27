@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from '../src/interpreter.js';
+import { BUILTINS } from '../src/stdlib/index.js';
 
 const ev = (src: string, input: unknown = null) => evaluate(src, input);
 
@@ -124,5 +125,20 @@ describe('functions are not data', () => {
     expect(() => ev('to_string([x => x])')).toThrow(/cannot convert a function to a string/);
     expect(() => ev('to_string({f: upper})')).toThrow(/cannot convert a function/);
     expect(() => ev('unique([upper, upper])')).toThrow(/functions cannot be compared/);
+  });
+});
+
+describe('registry', () => {
+  it('documents every builtin', () => {
+    for (const b of BUILTINS.values()) {
+      expect(b.doc, b.name).not.toBe('');
+      expect(b.signature()).toMatch(new RegExp(`^${b.name}\\(`));
+    }
+  });
+
+  it('derives arity from params', () => {
+    expect(BUILTINS.get('pad_start')).toMatchObject({ minArgs: 2, maxArgs: 3 });
+    expect(BUILTINS.get('merge')).toMatchObject({ minArgs: 0, maxArgs: Infinity });
+    expect(BUILTINS.get('sort_by')?.signature()).toBe('sort_by(xs, f, order?)');
   });
 });
