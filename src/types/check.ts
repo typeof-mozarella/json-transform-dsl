@@ -10,6 +10,7 @@ import {
   allOf,
   arrayOf,
   baseKind,
+  canBeNull,
   elementOf,
   literal,
   members,
@@ -27,6 +28,7 @@ export interface Diagnostic {
   severity: Severity;
   message: string;
   span: Span;
+  hint?: string;
 }
 
 export interface CheckResult {
@@ -35,6 +37,8 @@ export interface CheckResult {
 }
 
 type Env = ReadonlyMap<string, Type>;
+
+const NULL_HINT = 'give it a default with ?? or check for null first';
 type Kind = Type['kind'];
 
 export function checkAst(ast: Node, input: Type = ANY): CheckResult {
@@ -48,8 +52,17 @@ class Checker {
 
   constructor(private readonly input: Type) {}
 
-  report(severity: Severity, message: string, span: Span): void {
-    this.diagnostics.push({ severity, message, span });
+  report(severity: Severity, message: string, span: Span, hint?: string): void {
+    this.diagnostics.push(hint ? { severity, message, span, hint } : { severity, message, span });
+  }
+
+  // null flows through paths quietly, but most operators and builtins refuse it at runtime
+  nullCheck(t: Type, what: string, span: Span): void {
+    if (t.kind === 'null') {
+      this.report('error', `${what} got null`, span);
+    } else if (canBeNull(t)) {
+      this.report('warning', `possibly null: ${what} fails on null`, span, NULL_HINT);
+    }
   }
 
   // Checks that t is one of `kinds`. Errors when it can never be, warns when it only
@@ -57,16 +70,25 @@ class Checker {
   expectKinds(t: Type, kinds: Kind[], what: string, span: Span): void {
     if (t.kind === 'any') return;
     const want = kinds.join(' or ');
+    if (t.kind === 'null') {
+      this.report('error', `${what} expects ${want}, got null`, span);
+      return;
+    }
     const ms = members(nonNull(t));
     const bad = ms.filter((m) => m.kind !== 'any' && !kinds.includes(baseKind(m)));
     if (bad.length === ms.length) {
       this.report('error', `${what} expects ${want}, got ${show(t)}`, span);
-    } else if (bad.length > 0) {
+      return;
+    }
+    if (bad.length > 0) {
       this.report(
         'warning',
         `${what} expects ${want}, but this can be ${show(union(...bad))}`,
         span,
       );
+    }
+    if (canBeNull(t)) {
+      this.report('warning', `possibly null: ${what} expects ${want}`, span, NULL_HINT);
     }
   }
 
@@ -160,6 +182,9 @@ class Checker {
       case '!=':
         return BOOLEAN;
       case '??':
+        if (left.kind !== 'any' && !canBeNull(left)) {
+          this.report('warning', `left side of ?? is never null`, l.span);
+        }
         return union(nonNull(left), right);
       case '<':
       case '<=':
@@ -167,10 +192,19 @@ class Checker {
       case '>=':
         if (!this.sameKind(left, right, ['number', 'string'])) {
           this.report('error', `cannot compare ${show(left)} with ${show(right)}`, span);
+        } else {
+          this.nullCheck(left, `'${op}'`, l.span);
+          this.nullCheck(right, `'${op}'`, r.span);
         }
         return BOOLEAN;
-      case '+':
-        return this.plus(left, right, span);
+      case '+': {
+        const t = this.plus(left, right, span);
+        if (t.kind !== 'any' || left.kind === 'any' || right.kind === 'any') {
+          this.nullCheck(left, "'+'", l.span);
+          this.nullCheck(right, "'+'", r.span);
+        }
+        return t;
+      }
       default:
         this.expectKinds(left, ['number'], `'${op}'`, l.span);
         this.expectKinds(right, ['number'], `'${op}'`, r.span);
