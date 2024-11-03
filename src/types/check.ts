@@ -1,7 +1,9 @@
 import type { BinaryOp, Node, NodeOf } from '../ast.js';
-import type { Span } from '../errors.js';
+import { DslError, type Span } from '../errors.js';
+import { parse } from '../parser.js';
 import { BUILTINS } from '../stdlib/index.js';
 import { RULES, type CallContext } from './builtins.js';
+import { fromSchema } from './schema.js';
 import { closest } from './suggest.js';
 import {
   ANY,
@@ -52,6 +54,20 @@ const argOf = (node: Node): Arg => ({ node, span: node.span });
 
 const NULL_HINT = 'give it a default with ?? or check for null first';
 type Kind = Type['kind'];
+
+// Parses and checks `src` against an optional JSON Schema for the input. Syntax errors come
+// back as diagnostics too, so editors can show everything the same way.
+export function check(src: string, schema?: unknown): CheckResult {
+  let ast: Node;
+  try {
+    ast = parse(src);
+  } catch (e) {
+    if (!(e instanceof DslError)) throw e;
+    const span = e.span ?? { start: 0, end: src.length };
+    return { type: ANY, diagnostics: [{ severity: 'error', message: e.message, span }] };
+  }
+  return checkAst(ast, schema === undefined ? ANY : fromSchema(schema));
+}
 
 export function checkAst(ast: Node, input: Type = ANY): CheckResult {
   const c = new Checker(input);

@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { check } from '../src/types/check.js';
+import { show } from '../src/types/types.js';
+
+const schema = {
+  type: 'object',
+  required: ['id', 'customer', 'items', 'status'],
+  properties: {
+    id: { type: 'string' },
+    status: { enum: ['draft', 'paid', 'shipped'] },
+    note: { type: ['string', 'null'] },
+    customer: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name'],
+      properties: {
+        name: { type: 'string' },
+        email: { type: 'string' },
+      },
+    },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['sku', 'qty', 'price'],
+        properties: {
+          sku: { type: 'string' },
+          qty: { type: 'integer' },
+          price: { type: 'number' },
+          discount: { type: 'number' },
+        },
+      },
+    },
+  },
+};
+
+function diags(src: string) {
+  return check(src, schema).diagnostics.map((d) => `${d.severity}: ${d.message}`);
+}
+
+function typeOf(src: string) {
+  return show(check(src, schema).type);
+}
+
+describe('check', () => {
+  it('accepts a correct program', () => {
+    const src = `{
+      id: .id,
+      who: upper(.customer.name),
+      total: .items | map(i => i.qty * i.price) | sum,
+      skus: .items[*].sku | join(",")
+    }`;
+    expect(diags(src)).toEqual([]);
+    expect(typeOf(src)).toBe('{ id: string, who: string, total: number, skus: string }');
+  });
+
+  it('infers path types', () => {
+    expect(typeOf('.items[*].price')).toBe('number[]');
+    expect(typeOf('.items[0].discount')).toBe('number | null');
+    expect(typeOf('.customer.email')).toBe('string | null');
+    expect(typeOf('.status')).toBe('"draft" | "paid" | "shipped"');
+  });
+
+  it('reports unknown fields with a suggestion', () => {
+    const r = check('.customer.nmae', schema);
+    expect(r.diagnostics).toEqual([
+      {
+        severity: 'error',
+        message: "unknown field 'nmae'",
+        span: { start: 9, end: 14 },
+        hint: "did you mean 'name'?",
+      },
+    ]);
+  });
+
+  it('only warns about undeclared fields on open objects', () => {
+    expect(diags('.itme')).toEqual(["warning: field 'itme' is not declared in the schema"]);
+  });
+
+  it('points at [*] for fields of arrays', () => {
+    const r = check('.items.sku', schema);
+    expect(r.diagnostics[0].message).toMatch(/cannot read field 'sku' of/);
+    expect(r.diagnostics[0].hint).toBe('use [*].sku to read it from every element');
+  });
+
+  it('reports wrong types', () => {
+    expect(diags('.id * 2')).toEqual(["error: '*' expects number, got string"]);
+    expect(diags('.id + 1')).toEqual(["error: cannot apply '+' to string and number"]);
+    expect(diags('upper(.items)')).toEqual([
+      expect.stringMatching(/^error: upper\(\) expects string, got \{ sku: string/),
+    ]);
+    expect(diags('.items[0].qty < "3"')).toEqual(['error: cannot compare number with "3"']);
+  });
+
+  it('warns about possibly null values and accepts a default', () => {
+    expect(diags('upper(.note)')).toEqual(['warning: possibly null: upper() expects string']);
+    expect(diags('upper(.note ?? "")')).toEqual([]);
+    expect(diags('.items | map(i => i.price - i.discount)')).toEqual([
+      "warning: possibly null: '-' expects number",
+    ]);
+    expect(diags('.items | map(i => i.price - (i.discount ?? 0))')).toEqual([]);
+  });
+
+  it('notices pointless defaults', () => {
+    expect(diags('.id ?? "x"')).toEqual(['warning: left side of ?? is never null']);
+  });
+
+  it('checks builtin arity and argument types', () => {
+    expect(diags('map(.items)')).toEqual(['error: map() takes 2 argument(s), got 1']);
+    expect(diags('sum(.items[*].sku)')).toEqual([
+      'error: sum() expects an array of numbers, got string[]',
+    ]);
+    expect(check('upper()', schema).diagnostics[0].hint).toBe('upper(s): upper case');
+  });
+
+  it('types lambda parameters from the array', () => {
+    expect(diags('.items | filter(i => i.qyt > 1)')).toEqual([
+      "warning: field 'qyt' is not declared in the schema",
+    ]);
+    expect(typeOf('.items | sort_by(i => i.price) | first')).toMatch(/^\{ sku: string/);
+    expect(typeOf('group_by(.items, i => i.sku)')).toMatch(/^\{ \[key: string\]: \{ sku/);
+  });
+
+  it('handles builtins passed by name', () => {
+    expect(typeOf('.items[*].sku | map(upper)')).toBe('string[]');
+    expect(diags('.items[*].qty | map(upper)')).toEqual([
+      'error: upper() expects string, got number',
+    ]);
+  });
+
+  it('reports unknown variables', () => {
+    const r = check('let total = 1 in totl', schema);
+    expect(r.diagnostics[0]).toMatchObject({
+      message: "unknown variable 'totl'",
+      hint: "did you mean 'total'?",
+    });
+  });
+
+  it('turns syntax errors into diagnostics', () => {
+    expect(check('.a +', schema).diagnostics).toEqual([
+      {
+        severity: 'error',
+        message: 'expected an expression, found end of input',
+        span: { start: 4, end: 5 },
+      },
+    ]);
+  });
+
+  it('knows nothing without a schema and complains about nothing', () => {
+    expect(check('.whatever.you.like[0] | map(x => x.y)').diagnostics).toEqual([]);
+  });
+});

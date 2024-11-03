@@ -4,6 +4,7 @@ import { DslError } from '../src/errors.js';
 import { run } from '../src/interpreter.js';
 import { parse } from '../src/parser.js';
 import { print } from '../src/printer.js';
+import { checkAst } from '../src/types/check.js';
 import { findNonJson } from '../src/values.js';
 import { arbInput, arbNode, arbProgram, strip } from './arbitrary.js';
 
@@ -62,6 +63,15 @@ describe('properties', () => {
           return;
         }
         expect(run(ast, input, { fuel: 100_000, now: () => 0 }), print(ast)).toEqual(small);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it('the checker never throws', () => {
+    fc.assert(
+      fc.property(fc.oneof(arbNode, arbProgram), (ast) => {
+        checkAst(ast);
       }),
       { numRuns: 2000 },
     );
