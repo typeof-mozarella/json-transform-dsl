@@ -18,7 +18,8 @@ export type Type =
   // rest: type of fields not listed; null means the object is closed
   | { kind: 'object'; fields: Map<string, Field>; rest: Type | null }
   | { kind: 'union'; members: Type[] }
-  | { kind: 'function'; params: Type[]; result: Type };
+  // builtin: set when the value is a builtin passed around by name (map(xs, upper))
+  | { kind: 'function'; params: Type[]; result: Type; builtin?: string };
 
 export const ANY: Type = { kind: 'any' };
 export const NEVER: Type = { kind: 'never' };
@@ -43,6 +44,10 @@ export function fnType(params: Type[], result: Type): Type {
   return { kind: 'function', params, result };
 }
 
+export function builtinType(name: string): Type {
+  return { kind: 'function', params: [], result: ANY, builtin: name };
+}
+
 // canonical text, used to dedupe union members
 function keyOf(t: Type): string {
   switch (t.kind) {
@@ -59,6 +64,7 @@ function keyOf(t: Type): string {
     case 'union':
       return t.members.map(keyOf).sort().join('|');
     case 'function':
+      if (t.builtin) return `builtin:${t.builtin}`;
       return `(${t.params.map(keyOf).join(',')})=>${keyOf(t.result)}`;
     default:
       return t.kind;
@@ -148,6 +154,7 @@ export function show(t: Type): string {
     case 'union':
       return t.members.map(show).join(' | ');
     case 'function':
+      if (t.builtin) return `${t.builtin}()`;
       return `(${t.params.map(show).join(', ')}) => ${show(t.result)}`;
     default:
       return t.kind;

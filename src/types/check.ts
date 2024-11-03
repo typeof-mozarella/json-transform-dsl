@@ -1,6 +1,7 @@
 import type { BinaryOp, Node, NodeOf } from '../ast.js';
 import type { Span } from '../errors.js';
 import { BUILTINS } from '../stdlib/index.js';
+import { RULES, type CallContext } from './builtins.js';
 import { closest } from './suggest.js';
 import {
   ANY,
@@ -11,6 +12,7 @@ import {
   allOf,
   arrayOf,
   baseKind,
+  builtinType,
   canBeNull,
   elementOf,
   literal,
@@ -38,6 +40,15 @@ export interface CheckResult {
 }
 
 type Env = ReadonlyMap<string, Type>;
+
+// an argument is either a node to infer or an already known type (the piped value)
+interface Arg {
+  node?: Node;
+  type?: Type;
+  span: Span;
+}
+
+const argOf = (node: Node): Arg => ({ node, span: node.span });
 
 const NULL_HINT = 'give it a default with ?? or check for null first';
 type Kind = Type['kind'];
@@ -104,7 +115,7 @@ class Checker {
       case 'Ident': {
         const t = env.get(node.name);
         if (t) return t;
-        if (BUILTINS.has(node.name)) return ANY; // TODO builtin types
+        if (BUILTINS.has(node.name)) return builtinType(node.name);
         const guess = closest(node.name, [...env.keys(), ...BUILTINS.keys()]);
         this.report(
           'error',
@@ -165,10 +176,108 @@ class Checker {
         }
         return objectOf(fields, rest);
       }
-      default:
-        // TODO calls, pipes, lambdas
-        return ANY;
+      case 'Call':
+        return this.call(node.callee, node.args.map(argOf), node.span, env);
+      case 'Pipe': {
+        const piped: Arg = { type: this.infer(node.left, env), span: node.left.span };
+        const r = node.right;
+        if (r.type === 'Call')
+          return this.call(r.callee, [piped, ...r.args.map(argOf)], r.span, env);
+        return this.call(r, [piped], r.span, env);
+      }
+      case 'Lambda': {
+        const inner = new Map(env);
+        for (const p of node.params) inner.set(p.name, ANY);
+        return {
+          kind: 'function',
+          params: node.params.map(() => ANY),
+          result: this.infer(node.body, inner),
+        };
+      }
     }
+  }
+
+  private argType(a: Arg, env: Env): Type {
+    return a.type ?? this.infer(a.node!, env);
+  }
+
+  private call(callee: Node, args: Arg[], span: Span, env: Env): Type {
+    const fn = this.infer(callee, env);
+    if (fn.kind === 'function' && fn.builtin) return this.callBuiltin(fn.builtin, args, span, env);
+    for (const a of args) this.argType(a, env);
+    return this.apply(fn, span);
+  }
+
+  private apply(fn: Type, span: Span): Type {
+    if (fn.kind === 'any') return ANY;
+    if (fn.kind === 'function') return fn.result;
+    this.report('error', `${show(fn)} is not a function`, span);
+    return ANY;
+  }
+
+  private callBuiltin(name: string, args: Arg[], span: Span, env: Env, callback = false): Type {
+    const b = BUILTINS.get(name)!;
+    // map(xs, upper) calls upper(x, i): extra arguments are dropped like at runtime
+    if (callback) args = args.slice(0, b.maxArgs);
+    if (args.length < b.minArgs || args.length > b.maxArgs) {
+      const want =
+        b.minArgs === b.maxArgs
+          ? `${b.minArgs}`
+          : b.maxArgs === Infinity
+            ? `at least ${b.minArgs}`
+            : `${b.minArgs}-${b.maxArgs}`;
+      this.report(
+        'error',
+        `${name}() takes ${want} argument(s), got ${args.length}`,
+        span,
+        `${b.signature()}: ${b.doc}`,
+      );
+      for (const a of args) this.argType(a, env);
+      return ANY;
+    }
+    const types = new Map<number, Type>();
+    const called = new Set<number>();
+    const cx: CallContext = {
+      name,
+      span,
+      count: args.length,
+      arg: (i) => {
+        let t = types.get(i);
+        if (!t) {
+          t = this.argType(args[i], env);
+          types.set(i, t);
+        }
+        return t;
+      },
+      expect: (i, kinds) => {
+        const t = cx.arg(i);
+        this.expectKinds(t, kinds, `${name}()`, args[i].span);
+        return t;
+      },
+      callback: (i, params) => {
+        called.add(i);
+        const a = args[i];
+        if (a.node?.type === 'Lambda') {
+          // TODO lambda params are still any here
+          const t = this.infer(a.node, env);
+          return t.kind === 'function' ? t.result : ANY;
+        }
+        const t = cx.arg(i);
+        if (t.kind === 'function' && t.builtin) {
+          const typed = params.map((p) => ({ type: p, span: a.span }));
+          return this.callBuiltin(t.builtin, typed, a.span, env, true);
+        }
+        if (t.kind === 'function' || t.kind === 'any') return this.apply(t, a.span);
+        this.report('error', `${name}() expects a function, got ${show(t)}`, a.span);
+        return ANY;
+      },
+      report: (severity, message, at) =>
+        this.report(severity, message, at ?? args[0]?.span ?? span),
+    };
+    const result = RULES[name]?.(cx) ?? ANY;
+    // anything the rule didn't look at still gets checked on its own
+    for (let i = 0; i < args.length; i++) if (!types.has(i) && !called.has(i)) cx.arg(i);
+    return result;
   }
 
   private spreadInto(fields: Map<string, Field>, t: Type, span: Span): void {
