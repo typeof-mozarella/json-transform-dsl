@@ -201,7 +201,23 @@ class Checker {
     return a.type ?? this.infer(a.node!, env);
   }
 
+  // checks a lambda body with known parameter types
+  private lambdaBody(node: NodeOf<'Lambda'>, params: Type[], env: Env): Type {
+    const inner = new Map(env);
+    // missing arguments are null at runtime
+    node.params.forEach((p, i) => inner.set(p.name, params[i] ?? NULL));
+    return this.infer(node.body, inner);
+  }
+
   private call(callee: Node, args: Arg[], span: Span, env: Env): Type {
+    if (callee.type === 'Lambda') {
+      // (x => ...)(1) or `v | (x => ...)`: the parameter types are right there
+      return this.lambdaBody(
+        callee,
+        args.map((a) => this.argType(a, env)),
+        env,
+      );
+    }
     const fn = this.infer(callee, env);
     if (fn.kind === 'function' && fn.builtin) return this.callBuiltin(fn.builtin, args, span, env);
     for (const a of args) this.argType(a, env);
@@ -258,9 +274,7 @@ class Checker {
         called.add(i);
         const a = args[i];
         if (a.node?.type === 'Lambda') {
-          // TODO lambda params are still any here
-          const t = this.infer(a.node, env);
-          return t.kind === 'function' ? t.result : ANY;
+          return this.lambdaBody(a.node, params, env);
         }
         const t = cx.arg(i);
         if (t.kind === 'function' && t.builtin) {
