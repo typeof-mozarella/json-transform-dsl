@@ -1,6 +1,7 @@
 import type { BinaryOp, Node, NodeOf } from '../ast.js';
 import type { Span } from '../errors.js';
 import { BUILTINS } from '../stdlib/index.js';
+import { closest } from './suggest.js';
 import {
   ANY,
   BOOLEAN,
@@ -104,7 +105,13 @@ class Checker {
         const t = env.get(node.name);
         if (t) return t;
         if (BUILTINS.has(node.name)) return ANY; // TODO builtin types
-        this.report('error', `unknown variable '${node.name}'`, node.span);
+        const guess = closest(node.name, [...env.keys(), ...BUILTINS.keys()]);
+        this.report(
+          'error',
+          `unknown variable '${node.name}'`,
+          node.span,
+          guess && `did you mean '${guess}'?`,
+        );
         return ANY;
       }
       case 'Path':
@@ -285,7 +292,9 @@ class Checker {
   private field(t: Type, name: string, span: Span): Type {
     const results: Type[] = [];
     const wrong: Type[] = [];
-    let closedMiss = false;
+    // object members that don't have the field, closed or open
+    const closedMiss: Extract<Type, { kind: 'object' }>[] = [];
+    const openMiss: Extract<Type, { kind: 'object' }>[] = [];
     let found = false;
     for (const m of members(t)) {
       if (m.kind === 'any' || m.kind === 'null') {
@@ -296,10 +305,11 @@ class Checker {
           found = true;
           results.push(f.optional ? union(f.type, NULL) : f.type);
         } else if (m.rest === null) {
-          closedMiss = true;
+          closedMiss.push(m);
           results.push(NULL);
         } else {
-          found = true;
+          if (m.rest.kind === 'any' && m.fields.size > 0) openMiss.push(m);
+          else found = true;
           results.push(union(m.rest, NULL));
         }
       } else {
@@ -310,8 +320,9 @@ class Checker {
       const arrays = wrong.some((w) => w.kind === 'array');
       this.report(
         'error',
-        `cannot read field '${name}' of ${show(t)}${arrays ? ` (did you mean [*].${name}?)` : ''}`,
+        `cannot read field '${name}' of ${show(t)}`,
         span,
+        arrays ? `use [*].${name} to read it from every element` : undefined,
       );
       return ANY;
     }
@@ -322,9 +333,17 @@ class Checker {
         span,
       );
     }
-    if (closedMiss && !found) {
-      this.report('error', `unknown field '${name}' on ${show(nonNull(t))}`, span);
-      return ANY;
+    if (!found && (closedMiss.length || openMiss.length)) {
+      const known = new Set([...closedMiss, ...openMiss].flatMap((o) => [...o.fields.keys()]));
+      const guess = closest(name, known);
+      const hint = guess
+        ? `did you mean '${guess}'?`
+        : `known fields: ${[...known].slice(0, 8).join(', ')}${known.size > 8 ? ', ...' : ''}`;
+      if (closedMiss.length && !openMiss.length) {
+        this.report('error', `unknown field '${name}'`, span, hint);
+        return ANY;
+      }
+      this.report('warning', `field '${name}' is not declared in the schema`, span, hint);
     }
     return union(...results);
   }

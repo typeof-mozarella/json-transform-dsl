@@ -24,7 +24,13 @@ export function lineCol(src: string, offset: number): LineCol {
 //     |
 //   1 | .name + 1
 //     | ^^^^^^^^^
-export function codeFrame(src: string, span: Span, message: string, label = 'error'): string {
+export function codeFrame(
+  src: string,
+  span: Span,
+  message: string,
+  label = 'error',
+  hint?: string,
+): string {
   const { line, col } = lineCol(src, span.start);
   const lines = src.split('\n');
   const text = lines[line - 1] ?? '';
@@ -32,13 +38,26 @@ export function codeFrame(src: string, span: Span, message: string, label = 'err
   const pad = ' '.repeat(gutter);
   // spans can run over several lines, only the first one is underlined
   const width = Math.max(1, Math.min(span.end - span.start, text.length - (col - 1)));
-  return [
+  const out = [
     `${label}: ${message}`,
     `${pad}--> ${line}:${col}`,
     `${pad} |`,
     `${line} | ${text}`,
     `${pad} | ${' '.repeat(col - 1)}${'^'.repeat(width)}`,
-  ].join('\n');
+  ];
+  if (hint) out.push(`${pad} = hint: ${hint}`);
+  return out.join('\n');
+}
+
+export interface DiagnosticLike {
+  severity: string;
+  message: string;
+  span: Span;
+  hint?: string;
+}
+
+export function formatDiagnostic(src: string, d: DiagnosticLike): string {
+  return codeFrame(src, d.span, d.message, d.severity, d.hint);
 }
 
 export function formatError(src: string, err: unknown): string {
