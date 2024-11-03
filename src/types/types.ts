@@ -99,6 +99,29 @@ export function members(t: Type): Type[] {
   return t.kind === 'union' ? t.members : [t];
 }
 
+// 'literal' folded into its base kind, so "a" counts as a string
+export function baseKind(t: Type): Type['kind'] {
+  return t.kind === 'literal' ? (typeof t.value as 'string' | 'number' | 'boolean') : t.kind;
+}
+
+export function nonNull(t: Type): Type {
+  return union(...members(t).filter((m) => m.kind !== 'null'));
+}
+
+export function canBeNull(t: Type): boolean {
+  return members(t).some((m) => m.kind === 'null');
+}
+
+// every member is of this kind (false for never)
+export function allOf(t: Type, kind: Type['kind']): boolean {
+  const ms = members(t);
+  return ms.length > 0 && t.kind !== 'never' && ms.every((m) => baseKind(m) === kind);
+}
+
+export function elementOf(t: Type): Type {
+  return union(...members(t).map((m) => (m.kind === 'array' ? m.element : ANY)));
+}
+
 const MAX_FIELDS_SHOWN = 4;
 
 export function show(t: Type): string {

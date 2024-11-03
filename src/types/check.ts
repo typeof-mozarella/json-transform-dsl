@@ -1,4 +1,4 @@
-import type { Node, Segment } from '../ast.js';
+import type { BinaryOp, Node, NodeOf } from '../ast.js';
 import type { Span } from '../errors.js';
 import { BUILTINS } from '../stdlib/index.js';
 import {
@@ -7,8 +7,13 @@ import {
   NULL,
   NUMBER,
   STRING,
+  allOf,
   arrayOf,
+  baseKind,
+  elementOf,
   literal,
+  members,
+  nonNull,
   objectOf,
   show,
   union,
@@ -30,6 +35,7 @@ export interface CheckResult {
 }
 
 type Env = ReadonlyMap<string, Type>;
+type Kind = Type['kind'];
 
 export function checkAst(ast: Node, input: Type = ANY): CheckResult {
   const c = new Checker(input);
@@ -44,6 +50,24 @@ class Checker {
 
   report(severity: Severity, message: string, span: Span): void {
     this.diagnostics.push({ severity, message, span });
+  }
+
+  // Checks that t is one of `kinds`. Errors when it can never be, warns when it only
+  // sometimes is.
+  expectKinds(t: Type, kinds: Kind[], what: string, span: Span): void {
+    if (t.kind === 'any') return;
+    const want = kinds.join(' or ');
+    const ms = members(nonNull(t));
+    const bad = ms.filter((m) => m.kind !== 'any' && !kinds.includes(baseKind(m)));
+    if (bad.length === ms.length) {
+      this.report('error', `${what} expects ${want}, got ${show(t)}`, span);
+    } else if (bad.length > 0) {
+      this.report(
+        'warning',
+        `${what} expects ${want}, but this can be ${show(union(...bad))}`,
+        span,
+      );
+    }
   }
 
   infer(node: Node, env: Env): Type {
@@ -63,6 +87,14 @@ class Checker {
       }
       case 'Path':
         return this.path(node, env);
+      case 'Unary': {
+        const t = this.infer(node.operand, env);
+        if (node.op === 'not') return BOOLEAN;
+        this.expectKinds(t, ['number'], "unary '-'", node.span);
+        return NUMBER;
+      }
+      case 'Binary':
+        return this.binary(node.op, node.left, node.right, env, node.span);
       case 'Let': {
         let inner = env;
         for (const b of node.bindings) {
@@ -78,8 +110,12 @@ class Checker {
         const items: Type[] = [];
         for (const item of node.items) {
           const t = this.infer(item.value, env);
-          if (item.kind === 'item') items.push(t);
-          else items.push(t.kind === 'array' ? t.element : ANY);
+          if (item.kind === 'item') {
+            items.push(t);
+          } else {
+            this.expectKinds(t, ['array'], 'array spread', item.span);
+            items.push(elementOf(t));
+          }
         }
         return arrayOf(union(...items));
       }
@@ -89,55 +125,173 @@ class Checker {
         for (const e of node.entries) {
           if (e.kind === 'pair') {
             fields.set(e.key, { type: this.infer(e.value, env), optional: false });
+          } else if (e.kind === 'computed') {
+            this.expectKinds(this.infer(e.key, env), ['string'], 'object key', e.key.span);
+            this.infer(e.value, env);
+            rest = ANY;
           } else {
-            // computed keys and spreads: we no longer know the exact shape
-            this.infer(e.kind === 'computed' ? e.key : e.value, env);
-            if (e.kind === 'computed') this.infer(e.value, env);
+            this.spreadInto(fields, this.infer(e.value, env), e.span);
             rest = ANY;
           }
         }
         return objectOf(fields, rest);
       }
       default:
-        return ANY; // wip
+        // TODO calls, pipes, lambdas
+        return ANY;
     }
   }
 
-  private path(node: Extract<Node, { type: 'Path' }>, env: Env): Type {
+  private spreadInto(fields: Map<string, Field>, t: Type, span: Span): void {
+    this.expectKinds(t, ['object'], 'object spread', span);
+    for (const m of members(t)) {
+      if (m.kind !== 'object') continue;
+      for (const [k, f] of m.fields) fields.set(k, f);
+    }
+  }
+
+  private binary(op: BinaryOp, l: Node, r: Node, env: Env, span: Span): Type {
+    const left = this.infer(l, env);
+    const right = this.infer(r, env);
+    switch (op) {
+      case 'and':
+      case 'or':
+      case '==':
+      case '!=':
+        return BOOLEAN;
+      case '??':
+        return union(nonNull(left), right);
+      case '<':
+      case '<=':
+      case '>':
+      case '>=':
+        if (!this.sameKind(left, right, ['number', 'string'])) {
+          this.report('error', `cannot compare ${show(left)} with ${show(right)}`, span);
+        }
+        return BOOLEAN;
+      case '+':
+        return this.plus(left, right, span);
+      default:
+        this.expectKinds(left, ['number'], `'${op}'`, l.span);
+        this.expectKinds(right, ['number'], `'${op}'`, r.span);
+        return NUMBER;
+    }
+  }
+
+  // both sides (ignoring null) are entirely one of the given kinds
+  private sameKind(a: Type, b: Type, kinds: Kind[]): Kind | 'any' | null {
+    if (a.kind === 'any' || b.kind === 'any') return 'any';
+    const an = nonNull(a);
+    const bn = nonNull(b);
+    for (const k of kinds) if (allOf(an, k) && allOf(bn, k)) return k;
+    return null;
+  }
+
+  private plus(left: Type, right: Type, span: Span): Type {
+    switch (this.sameKind(left, right, ['number', 'string', 'array'])) {
+      case 'any':
+        return ANY;
+      case 'number':
+        return NUMBER;
+      case 'string':
+        return STRING;
+      case 'array':
+        return arrayOf(union(elementOf(nonNull(left)), elementOf(nonNull(right))));
+      default:
+        this.report('error', `cannot apply '+' to ${show(left)} and ${show(right)}`, span);
+        return ANY;
+    }
+  }
+
+  private path(node: NodeOf<'Path'>, env: Env): Type {
     let t = this.infer(node.base, env);
     let projected = false;
     for (const seg of node.segments) {
       if (seg.kind === 'wildcard') {
         projected = true;
-        if (t.kind === 'array') t = t.element;
-        else if (t.kind === 'object')
-          t = union(...[...t.fields.values()].map((f) => f.type), t.rest ?? ANY);
-        else t = ANY;
+        t = this.wildcard(t, seg.span);
       } else if (seg.kind === 'field') {
-        t = this.field(t, seg.name, seg);
+        t = this.field(t, seg.name, seg.span);
       } else {
-        this.infer(seg.index, env);
-        t = t.kind === 'array' ? t.element : ANY;
+        const index = this.infer(seg.index, env);
+        t = this.index(t, index, seg.index, seg.span);
       }
     }
     return projected ? arrayOf(t) : t;
   }
 
-  private field(t: Type, name: string, seg: Segment): Type {
-    if (t.kind === 'object') {
-      const f = t.fields.get(name);
-      if (f) return f.optional ? union(f.type, NULL) : f.type;
-      if (t.rest === null) {
-        this.report('error', `unknown field '${name}' on ${show(t)}`, seg.span);
-        return ANY;
+  private wildcard(t: Type, span: Span): Type {
+    const out: Type[] = [];
+    for (const m of members(t)) {
+      if (m.kind === 'array') out.push(m.element);
+      else if (m.kind === 'object')
+        out.push(...[...m.fields.values()].map((f) => f.type), m.rest ?? ANY);
+      else if (m.kind === 'any') out.push(ANY);
+      else if (m.kind !== 'null') this.report('error', `cannot use * on ${show(m)}`, span);
+    }
+    return union(...out);
+  }
+
+  private index(t: Type, index: Type, indexNode: Node, span: Span): Type {
+    if (indexNode.type === 'Literal' && typeof indexNode.value === 'string') {
+      return this.field(t, indexNode.value, span);
+    }
+    this.expectKinds(index, ['number', 'string'], 'index', indexNode.span);
+    const out: Type[] = [];
+    for (const m of members(t)) {
+      if (m.kind === 'array') out.push(m.element);
+      else if (baseKind(m) === 'string') out.push(STRING);
+      else if (m.kind === 'object') out.push(ANY);
+      else if (m.kind === 'any' || m.kind === 'null') out.push(m);
+      else this.report('error', `cannot index ${show(m)}`, span);
+    }
+    return union(...out);
+  }
+
+  private field(t: Type, name: string, span: Span): Type {
+    const results: Type[] = [];
+    const wrong: Type[] = [];
+    let closedMiss = false;
+    let found = false;
+    for (const m of members(t)) {
+      if (m.kind === 'any' || m.kind === 'null') {
+        results.push(m);
+      } else if (m.kind === 'object') {
+        const f = m.fields.get(name);
+        if (f) {
+          found = true;
+          results.push(f.optional ? union(f.type, NULL) : f.type);
+        } else if (m.rest === null) {
+          closedMiss = true;
+          results.push(NULL);
+        } else {
+          found = true;
+          results.push(union(m.rest, NULL));
+        }
+      } else {
+        wrong.push(m);
       }
-      return union(t.rest, NULL);
     }
-    if (t.kind === 'null' || t.kind === 'any') return t;
-    // TODO unions
-    if (t.kind !== 'union') {
-      this.report('error', `cannot read field '${name}' of ${show(t)}`, seg.span);
+    if (wrong.length && !results.length) {
+      const arrays = wrong.some((w) => w.kind === 'array');
+      this.report(
+        'error',
+        `cannot read field '${name}' of ${show(t)}${arrays ? ` (did you mean [*].${name}?)` : ''}`,
+        span,
+      );
+      return ANY;
     }
-    return ANY;
+    if (wrong.length) {
+      this.report(
+        'warning',
+        `field '${name}' is read on a value that can be ${show(union(...wrong))}`,
+        span,
+      );
+    }
+    if (closedMiss && !found) {
+      this.report('error', `unknown field '${name}' on ${show(nonNull(t))}`, span);
+      return ANY;
+    }
+    return union(...results);
   }
 }
