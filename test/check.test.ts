@@ -149,4 +149,10 @@ describe('check', () => {
   it('knows nothing without a schema and complains about nothing', () => {
     expect(check('.whatever.you.like[0] | map(x => x.y)').diagnostics).toEqual([]);
   });
+
+  it('keeps value types of closed objects', () => {
+    expect(typeOf('.customer.*')).toBe('string[]');
+    expect(typeOf('values(.customer)')).toBe('string[]');
+    expect(typeOf('.*')).toBe('any[]');
+  });
 });

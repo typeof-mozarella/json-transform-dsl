@@ -42,7 +42,9 @@ function elementsOf(cx: CallContext, i: number): Type {
 function valuesOf(t: Type): Type {
   return union(
     ...members(t).flatMap((m) =>
-      m.kind === 'object' ? [...[...m.fields.values()].map((f) => f.type), m.rest ?? ANY] : [ANY],
+      m.kind === 'object'
+        ? [...[...m.fields.values()].map((f) => f.type), ...(m.rest ? [m.rest] : [])]
+        : [ANY],
     ),
   );
 }

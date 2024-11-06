@@ -405,7 +405,7 @@ class Checker {
     for (const m of members(t)) {
       if (m.kind === 'array') out.push(m.element);
       else if (m.kind === 'object')
-        out.push(...[...m.fields.values()].map((f) => f.type), m.rest ?? ANY);
+        out.push(...[...m.fields.values()].map((f) => f.type), ...(m.rest ? [m.rest] : []));
       else if (m.kind === 'any') out.push(ANY);
       else if (m.kind !== 'null') this.report('error', `cannot use * on ${show(m)}`, span);
     }
