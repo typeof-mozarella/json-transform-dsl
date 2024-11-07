@@ -108,6 +108,6 @@ per three characters, case-only differences first).
 ## Not done (yet)
 
 - no narrowing: `if .note != null then upper(.note) else ""` still warns that `.note` is
-  possibily null. Use `upper(.note ?? "")` for now
+  possibly null. Use `upper(.note ?? "")` for now
 - no recursive types, no `$ref`
 - the accumulator in `reduce` is `any`
