@@ -15,11 +15,13 @@ handing them `eval`, `new Function` or a JS sandbox.
 - only plain JSON data in and out; field access only sees own properties (`.constructor` is just a
   missing field)
 - errors come with code frames
+- optional static checking against a JSON Schema: unknown fields, wrong types, possibly-null
+  values
 
 ## Usage
 
 ```ts
-import { evaluate, formatError } from "json-transform-dsl";
+import { evaluate, formatError } from 'json-transform-dsl';
 
 const src = '.users | filter(u => u.active) | map(u => u.email)';
 try {
@@ -28,6 +30,31 @@ try {
   console.error(formatError(src, e));
 }
 ```
+
+## Static checks
+
+Give `check` a JSON Schema for the input and it tells you what will go wrong before anything
+runs:
+
+```ts
+import { check, formatDiagnostic } from 'json-transform-dsl';
+
+const src = '.items | map(i => i.price * i.qyt)';
+for (const d of check(src, orderSchema).diagnostics) {
+  console.log(formatDiagnostic(src, d));
+}
+```
+
+```
+warning: field 'qyt' is not declared in the schema
+ --> 1:30
+  |
+1 | .items | map(i => i.price * i.qyt)
+  |                              ^^^^
+  = hint: did you mean 'qty'?
+```
+
+See [docs/types.md](docs/types.md) for the supported schema subset and the full list of checks.
 
 ## The language, briefly
 
@@ -46,9 +73,10 @@ try {
 Operators don't coerce: `"a" + 1` is an error, use `to_string`.
 
 Builtins: `map filter reduce find any all first last reverse slice compact unique flatten sort
-range sum min max avg round floor ceil abs keys values entries from_entries has merge pick omit
-length upper lower trim split join replace starts_with ends_with contains pad_start pad_end
-to_string to_number type`.
+sort_by group_by range sum min max avg round floor ceil abs keys values entries from_entries has
+merge pick omit length upper lower trim split join replace starts_with ends_with contains
+pad_start pad_end to_string to_number type parse_date now date_add date_diff date_format
+date_part to_epoch_ms from_epoch_ms`.
 
 ## Development
 
