@@ -324,8 +324,10 @@ class Checker {
     switch (op) {
       case 'and':
       case 'or':
+        return BOOLEAN;
       case '==':
       case '!=':
+        this.enumCompare(op, left, right, l, r, span);
         return BOOLEAN;
       case '??':
         if (left.kind !== 'any' && !canBeNull(left)) {
@@ -356,6 +358,35 @@ class Checker {
         this.expectKinds(right, ['number'], `'${op}'`, r.span);
         return NUMBER;
     }
+  }
+
+  // `.status == "piad"` when status is "draft" | "paid": always false, almost certainly a typo
+  private enumCompare(
+    op: '==' | '!=',
+    left: Type,
+    right: Type,
+    l: Node,
+    r: Node,
+    span: Span,
+  ): void {
+    const [lit, other] =
+      r.type === 'Literal' && r.value !== null
+        ? [r, left]
+        : l.type === 'Literal' && l.value !== null
+          ? [l, right]
+          : [];
+    if (!lit || !other || lit.type !== 'Literal' || lit.value === null) return;
+    const options = members(other);
+    if (!options.every((m) => m.kind === 'literal' || m.kind === 'null')) return;
+    if (options.some((m) => m.kind === 'literal' && m.value === lit.value)) return;
+    const values = options.filter((m) => m.kind === 'literal').map((m) => String(m.value));
+    const guess = typeof lit.value === 'string' ? closest(lit.value, values) : undefined;
+    this.report(
+      'warning',
+      `this is always ${op === '==' ? 'false' : 'true'}: the value is ${show(other)}`,
+      span,
+      guess === undefined ? undefined : `did you mean ${JSON.stringify(guess)}?`,
+    );
   }
 
   // both sides (ignoring null) are entirely one of the given kinds

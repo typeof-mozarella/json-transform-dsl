@@ -155,4 +155,20 @@ describe('check', () => {
     expect(typeOf('values(.customer)')).toBe('string[]');
     expect(typeOf('.*')).toBe('any[]');
   });
+
+  it('catches comparisons with values an enum never has', () => {
+    const r = check('filter(.items, i => .status == "piad")', schema);
+    expect(r.diagnostics).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        message: 'this is always false: the value is "draft" | "paid" | "shipped"',
+        hint: 'did you mean "paid"?',
+      }),
+    ]);
+    expect(diags('"cancelled" != .status')).toEqual([
+      'warning: this is always true: the value is "draft" | "paid" | "shipped"',
+    ]);
+    expect(diags('.status == "paid"')).toEqual([]);
+    expect(diags('.id == "x"')).toEqual([]);
+  });
 });
