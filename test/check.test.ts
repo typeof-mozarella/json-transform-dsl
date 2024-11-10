@@ -171,4 +171,23 @@ describe('check', () => {
     expect(diags('.status == "paid"')).toEqual([]);
     expect(diags('.id == "x"')).toEqual([]);
   });
+
+  it('checks literal option arguments', () => {
+    const r = check('date_add("2024-11-10", 1, "dayz")', schema);
+    expect(r.diagnostics).toEqual([
+      {
+        severity: 'error',
+        message: 'date_add(): unknown unit "dayz"',
+        span: { start: 26, end: 32 },
+        hint: 'did you mean "day"?',
+      },
+    ]);
+    expect(diags('date_part("2024-11-10", "yaer")')).toEqual([
+      'error: date_part(): unknown part "yaer"',
+    ]);
+    expect(diags('sort_by(.items, i => i.price, "dsc")')).toEqual([
+      'error: sort_by(): unknown order "dsc"',
+    ]);
+    expect(diags('date_diff(.id, .id, "weeks")')).toEqual([]);
+  });
 });

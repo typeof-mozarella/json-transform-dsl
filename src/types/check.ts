@@ -301,8 +301,9 @@ class Checker {
         this.report('error', `${name}() expects a function, got ${show(t)}`, a.span);
         return ANY;
       },
-      report: (severity, message, at) =>
-        this.report(severity, message, at ?? args[0]?.span ?? span),
+      argSpan: (i) => args[i].span,
+      report: (severity, message, at, hint) =>
+        this.report(severity, message, at ?? args[0]?.span ?? span, hint),
     };
     const result = RULES[name]?.(cx) ?? ANY;
     // anything the rule didn't look at still gets checked on its own

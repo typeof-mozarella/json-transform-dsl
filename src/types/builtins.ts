@@ -1,4 +1,6 @@
 import type { Span } from '../errors.js';
+import { DATE_PARTS, DATE_UNITS } from '../stdlib/dates.js';
+import { closest } from './suggest.js';
 import {
   ANY,
   BOOLEAN,
@@ -29,7 +31,8 @@ export interface CallContext {
   expect(i: number, kinds: Type['kind'][]): Type;
   // argument i is called with arguments of these types; returns what it gives back
   callback(i: number, params: Type[]): Type;
-  report(severity: 'error' | 'warning', message: string, span?: Span): void;
+  argSpan(i: number): Span;
+  report(severity: 'error' | 'warning', message: string, span?: Span, hint?: string): void;
 }
 
 export type Rule = (cx: CallContext) => Type;
@@ -77,6 +80,21 @@ const numeric: Rule = (cx) => {
   for (let i = 0; i < cx.count; i++) cx.expect(i, ['number']);
   return NUMBER;
 };
+
+// string arguments that pick an option: when they're literals we can check them right away
+function option(cx: CallContext, i: number, allowed: readonly string[], what: string): void {
+  if (i >= cx.count) return;
+  for (const m of members(cx.expect(i, ['string']))) {
+    if (m.kind !== 'literal' || typeof m.value !== 'string' || allowed.includes(m.value)) continue;
+    const guess = closest(m.value, allowed);
+    cx.report(
+      'error',
+      `${cx.name}(): unknown ${what} ${JSON.stringify(m.value)}`,
+      cx.argSpan(i),
+      guess ? `did you mean ${JSON.stringify(guess)}?` : `one of: ${allowed.join(', ')}`,
+    );
+  }
+}
 
 const TYPE_NAMES = ['null', 'boolean', 'number', 'string', 'array', 'object', 'function'];
 
@@ -137,7 +155,7 @@ export const RULES: Record<string, Rule> = {
   sort_by: (cx) => {
     const el = elementsOf(cx, 0);
     cx.callback(1, [el, NUMBER]);
-    if (cx.count > 2) cx.expect(2, ['string']);
+    option(cx, 2, ['asc', 'desc'], 'order');
     return arrayOf(el);
   },
   group_by: (cx) => {
@@ -273,12 +291,21 @@ export const RULES: Record<string, Rule> = {
   date_add: (cx) => {
     cx.expect(0, ['string']);
     cx.expect(1, ['number']);
-    cx.expect(2, ['string']);
+    option(cx, 2, DATE_UNITS, 'unit');
     return STRING;
   },
-  date_diff: strings(3, NUMBER),
+  date_diff: (cx) => {
+    cx.expect(0, ['string']);
+    cx.expect(1, ['string']);
+    option(cx, 2, DATE_UNITS, 'unit');
+    return NUMBER;
+  },
   date_format: strings(2, STRING),
-  date_part: strings(2, NUMBER),
+  date_part: (cx) => {
+    cx.expect(0, ['string']);
+    option(cx, 1, DATE_PARTS, 'part');
+    return NUMBER;
+  },
 };
 
 RULES.pad_end = RULES.pad_start;

@@ -92,6 +92,12 @@ const FIXED_UNITS: Record<string, number> = {
 
 type Unit = 'year' | 'month' | keyof typeof FIXED_UNITS;
 
+// as accepted by date_add / date_diff, singular or plural
+export const DATE_UNITS = ['year', 'month', ...Object.keys(FIXED_UNITS)].flatMap((u) => [
+  u,
+  `${u}s`,
+]);
+
 function unitArg(name: string, v: Value, span: Span): Unit {
   if (typeof v !== 'string') fail(`${name}() expects a unit name, got ${typeOf(v)}`, span);
   const u = v.endsWith('s') ? v.slice(0, -1) : v;
@@ -215,7 +221,16 @@ export function formatDate(v: DateValue, pattern: string): string {
   });
 }
 
-const PARTS = ['year', 'month', 'day', 'hour', 'minute', 'second', 'millisecond', 'weekday'];
+export const DATE_PARTS = [
+  'year',
+  'month',
+  'day',
+  'hour',
+  'minute',
+  'second',
+  'millisecond',
+  'weekday',
+];
 
 function datePart(v: DateValue, part: string): number {
   const d = new Date(v.ms);
@@ -308,8 +323,8 @@ export const DATE_BUILTINS = [
     'year, month, day, hour, minute, second, millisecond or weekday (Monday = 1)',
     ([d, p], _rt, span) => {
       const v = dateArg('date_part', d, span);
-      if (typeof p !== 'string' || !PARTS.includes(p)) {
-        fail(`date_part(): part must be one of ${PARTS.join(', ')}`, span);
+      if (typeof p !== 'string' || !DATE_PARTS.includes(p)) {
+        fail(`date_part(): part must be one of ${DATE_PARTS.join(', ')}`, span);
       }
       return datePart(v, p);
     },
