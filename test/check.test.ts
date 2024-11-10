@@ -130,7 +130,7 @@ describe('check', () => {
 
   it('reports unknown variables', () => {
     const r = check('let total = 1 in totl', schema);
-    expect(r.diagnostics[0]).toMatchObject({
+    expect(r.diagnostics.find((d) => d.severity === 'error')).toMatchObject({
       message: "unknown variable 'totl'",
       hint: "did you mean 'total'?",
     });
@@ -189,5 +189,14 @@ describe('check', () => {
       'error: sort_by(): unknown order "dsc"',
     ]);
     expect(diags('date_diff(.id, .id, "weeks")')).toEqual([]);
+  });
+
+  it('warns about unused bindings', () => {
+    expect(diags('let a = 1, b = 2 in a')).toEqual(["warning: 'b' is never used"]);
+    expect(diags('let a = 1, b = a in b')).toEqual([]);
+    expect(diags('let a = 1 in let a = 2 in a')).toEqual(["warning: 'a' is never used"]);
+    expect(diags('let a = 1 in map([1], a => a)')).toEqual(["warning: 'a' is never used"]);
+    expect(diags('let a = 1 in map([1], x => a)')).toEqual([]);
+    expect(diags('let _a = 1 in 2')).toEqual([]);
   });
 });

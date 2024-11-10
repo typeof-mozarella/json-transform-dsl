@@ -57,6 +57,41 @@ type Kind = Type['kind'];
 
 // Parses and checks `src` against an optional JSON Schema for the input. Syntax errors come
 // back as diagnostics too, so editors can show everything the same way.
+// does `name` occur free in node (taking shadowing by let and lambda params into account)
+function uses(node: Node, name: string): boolean {
+  const u = (n: Node) => uses(n, name);
+  switch (node.type) {
+    case 'Literal':
+    case 'Input':
+      return false;
+    case 'Ident':
+      return node.name === name;
+    case 'Path':
+      return u(node.base) || node.segments.some((s) => s.kind === 'index' && u(s.index));
+    case 'Call':
+      return u(node.callee) || node.args.some(u);
+    case 'Unary':
+      return u(node.operand);
+    case 'Binary':
+    case 'Pipe':
+      return u(node.left) || u(node.right);
+    case 'If':
+      return u(node.cond) || u(node.then) || u(node.else);
+    case 'Let':
+      for (const b of node.bindings) {
+        if (u(b.value)) return true;
+        if (b.name === name) return false;
+      }
+      return u(node.body);
+    case 'Lambda':
+      return !node.params.some((p) => p.name === name) && u(node.body);
+    case 'Array':
+      return node.items.some((i) => u(i.value));
+    case 'Object':
+      return node.entries.some((e) => (e.kind === 'computed' ? u(e.key) : false) || u(e.value));
+  }
+}
+
 export function check(src: string, schema?: unknown): CheckResult {
   let ast: Node;
   try {
@@ -153,10 +188,19 @@ class Checker {
         return this.binary(node.op, node.left, node.right, env, node.span);
       case 'Let': {
         let inner = env;
-        for (const b of node.bindings) {
+        node.bindings.forEach((b, i) => {
           const t = this.infer(b.value, inner);
           inner = new Map([...inner, [b.name, t]]);
-        }
+          const rest: Node = { ...node, bindings: node.bindings.slice(i + 1) };
+          if (!b.name.startsWith('_') && !uses(rest, b.name)) {
+            this.report(
+              'warning',
+              `'${b.name}' is never used`,
+              b.nameSpan,
+              'prefix it with _ to silence this',
+            );
+          }
+        });
         return this.infer(node.body, inner);
       }
       case 'If':
