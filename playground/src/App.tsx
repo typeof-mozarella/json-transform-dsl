@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { evaluate, formatError } from '../../src/index.js';
+import { Editor } from './Editor';
 
 const EXAMPLE_PROGRAM = `.orders
   | filter(o => o.status == "paid")
@@ -46,8 +47,8 @@ export function App() {
   return (
     <main>
       <h1>json-transform-dsl</h1>
-      <textarea value={program} onChange={(e) => setProgram(e.target.value)} rows={8} cols={80} />
-      <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={16} cols={80} />
+      <Editor label="program" value={program} onChange={setProgram} />
+      <Editor label="input JSON" value={input} onChange={setInput} />
       <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
     </main>
   );

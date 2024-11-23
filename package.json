@@ -26,12 +26,18 @@
     "format:check": "prettier --check src test playground/src playground/index.html eslint.config.js vitest.config.ts vite.config.ts"
   },
   "devDependencies": {
+    "@codemirror/commands": "^6.7.1",
+    "@codemirror/language": "^6.10.3",
+    "@codemirror/lint": "^6.8.3",
+    "@codemirror/state": "^6.4.1",
+    "@codemirror/view": "^6.35.0",
     "@eslint/js": "^9.11.1",
     "@types/node": "^22.5.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "@vitest/coverage-v8": "^2.0.5",
+    "codemirror": "^6.0.1",
     "eslint": "^9.11.1",
     "fast-check": "^3.22.0",
     "globals": "^15.10.0",
