@@ -25,6 +25,36 @@ const EXAMPLE_INPUT = JSON.stringify(
   2,
 );
 
+const EXAMPLE_SCHEMA = JSON.stringify(
+  {
+    type: 'object',
+    required: ['orders'],
+    properties: {
+      orders: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'status', 'items'],
+          properties: {
+            id: { type: 'string' },
+            status: { enum: ['draft', 'paid', 'shipped'] },
+            items: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['qty', 'price'],
+                properties: { qty: { type: 'integer' }, price: { type: 'number' } },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  null,
+  2,
+);
+
 function run(program: string, inputText: string): { ok: boolean; text: string } {
   let input: unknown;
   try {
@@ -42,6 +72,7 @@ function run(program: string, inputText: string): { ok: boolean; text: string } 
 export function App() {
   const [program, setProgram] = useState(EXAMPLE_PROGRAM);
   const [input, setInput] = useState(EXAMPLE_INPUT);
+  const [schema, setSchema] = useState(EXAMPLE_SCHEMA);
   const result = useMemo(() => run(program, input), [program, input]);
 
   return (
@@ -49,6 +80,8 @@ export function App() {
       <h1>json-transform-dsl</h1>
       <Editor label="program" value={program} onChange={setProgram} />
       <Editor label="input JSON" value={input} onChange={setInput} />
+      {/* TODO not used yet */}
+      <Editor label="input schema" value={schema} onChange={setSchema} />
       <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
     </main>
   );
