@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { evaluate, formatError } from '../../src/index.js';
 import { Editor } from './Editor';
+import { dslLinter, parseSchema } from './lint';
 
 const EXAMPLE_PROGRAM = `.orders
   | filter(o => o.status == "paid")
@@ -75,12 +76,20 @@ export function App() {
   const [schema, setSchema] = useState(EXAMPLE_SCHEMA);
   const result = useMemo(() => run(program, input), [program, input]);
 
+  const schemaRef = useRef<unknown>(undefined);
+  schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
+  const [programExtensions] = useState(() => [dslLinter(() => schemaRef.current)]);
+
   return (
     <main>
       <h1>json-transform-dsl</h1>
-      <Editor label="program" value={program} onChange={setProgram} />
+      <Editor
+        label="program"
+        value={program}
+        onChange={setProgram}
+        extensions={programExtensions}
+      />
       <Editor label="input JSON" value={input} onChange={setInput} />
-      {/* TODO not used yet */}
       <Editor label="input schema" value={schema} onChange={setSchema} />
       <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
     </main>
