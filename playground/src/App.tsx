@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { evaluate, formatError } from '../../src/index.js';
 import { Editor } from './Editor';
 import { dslLinter, parseSchema } from './lint';
+import { HASH_PREFIX, decodeState, encodeState } from './share';
 
 const EXAMPLE_PROGRAM = `.orders
   | filter(o => o.status == "paid")
@@ -79,10 +80,39 @@ export function App() {
   const schemaRef = useRef<unknown>(undefined);
   schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
   const [programExtensions] = useState(() => [dslLinter(() => schemaRef.current)]);
+  const [shareNote, setShareNote] = useState('');
+
+  // load a shared link once on startup
+  useEffect(() => {
+    const { hash } = window.location;
+    if (!hash.startsWith(HASH_PREFIX)) return;
+    void decodeState(hash.slice(HASH_PREFIX.length)).then((state) => {
+      if (!state) {
+        setShareNote('could not read the shared link');
+        return;
+      }
+      setProgram(state.program);
+      setInput(state.input);
+      setSchema(state.schema);
+    });
+  }, []);
+
+  async function share() {
+    const encoded = await encodeState({ program, input, schema });
+    const url = `${window.location.origin}${window.location.pathname}${HASH_PREFIX}${encoded}`;
+    window.history.replaceState(null, '', url);
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareNote('link copied');
+    } catch {
+      setShareNote('link is in the address bar');
+    }
+  }
 
   return (
     <main>
       <h1>json-transform-dsl</h1>
+      <button onClick={() => void share()}>share</button> <span>{shareNote}</span>
       <Editor
         label="program"
         value={program}
