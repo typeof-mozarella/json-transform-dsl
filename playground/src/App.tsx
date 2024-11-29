@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { evaluate, formatError } from '../../src/index.js';
 import { Editor } from './Editor';
+import { dslLanguage, jsonLanguage } from './language';
 import { dslLinter, parseSchema } from './lint';
 import { HASH_PREFIX, decodeState, encodeState } from './share';
 
@@ -57,6 +58,8 @@ const EXAMPLE_SCHEMA = JSON.stringify(
   2,
 );
 
+const JSON_EXTENSIONS = [jsonLanguage];
+
 function run(program: string, inputText: string): { ok: boolean; text: string } {
   let input: unknown;
   try {
@@ -79,7 +82,7 @@ export function App() {
 
   const schemaRef = useRef<unknown>(undefined);
   schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
-  const [programExtensions] = useState(() => [dslLinter(() => schemaRef.current)]);
+  const [programExtensions] = useState(() => [dslLanguage, dslLinter(() => schemaRef.current)]);
   const [shareNote, setShareNote] = useState('');
 
   // load a shared link once on startup
@@ -119,8 +122,13 @@ export function App() {
         onChange={setProgram}
         extensions={programExtensions}
       />
-      <Editor label="input JSON" value={input} onChange={setInput} />
-      <Editor label="input schema" value={schema} onChange={setSchema} />
+      <Editor label="input JSON" value={input} onChange={setInput} extensions={JSON_EXTENSIONS} />
+      <Editor
+        label="input schema"
+        value={schema}
+        onChange={setSchema}
+        extensions={JSON_EXTENSIONS}
+      />
       <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
     </main>
   );
