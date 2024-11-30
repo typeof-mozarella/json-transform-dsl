@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { evaluate, formatError } from '../../src/index.js';
+import { check, evaluate, formatError, showType } from '../../src/index.js';
 import { Editor } from './Editor';
 import { dslLanguage, jsonLanguage } from './language';
 import { dslLinter, parseSchema } from './lint';
@@ -112,24 +112,73 @@ export function App() {
     }
   }
 
+  const [tab, setTab] = useState<'input' | 'schema'>('input');
+  const checked = useMemo(() => check(program, schemaRef.current), [program, schema]);
+  const errors = checked.diagnostics.filter((d) => d.severity === 'error').length;
+  const warnings = checked.diagnostics.length - errors;
+
   return (
-    <main>
-      <h1>json-transform-dsl</h1>
-      <button onClick={() => void share()}>share</button> <span>{shareNote}</span>
-      <Editor
-        label="program"
-        value={program}
-        onChange={setProgram}
-        extensions={programExtensions}
-      />
-      <Editor label="input JSON" value={input} onChange={setInput} extensions={JSON_EXTENSIONS} />
-      <Editor
-        label="input schema"
-        value={schema}
-        onChange={setSchema}
-        extensions={JSON_EXTENSIONS}
-      />
-      <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
-    </main>
+    <div className="app">
+      <header>
+        <h1>json-transform-dsl</h1>
+        <span className="note">{shareNote}</span>
+        <button onClick={() => void share()}>share</button>
+      </header>
+      <div className="panes">
+        <div className="column">
+          <section className="pane">
+            <div className="pane-title">program</div>
+            <Editor
+              label="program"
+              value={program}
+              onChange={setProgram}
+              extensions={programExtensions}
+            />
+            <div className="status">
+              <span className="errors">{errors ? `${errors} error(s) ` : ''}</span>
+              <span className="warnings">{warnings ? `${warnings} warning(s) ` : ''}</span>
+              {!errors && !warnings ? 'ok ' : ''}- result: {showType(checked.type)}
+            </div>
+          </section>
+          <section className="pane">
+            <div className="pane-title">output</div>
+            <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
+          </section>
+        </div>
+        <section className="pane">
+          <div className="pane-title">
+            <button
+              className={tab === 'input' ? 'tab active' : 'tab'}
+              onClick={() => setTab('input')}
+            >
+              input
+            </button>
+            <button
+              className={tab === 'schema' ? 'tab active' : 'tab'}
+              onClick={() => setTab('schema')}
+            >
+              schema
+            </button>
+          </div>
+          {/* both stay mounted so undo history survives switching tabs */}
+          <div className="editor" hidden={tab !== 'input'}>
+            <Editor
+              label="input JSON"
+              value={input}
+              onChange={setInput}
+              extensions={JSON_EXTENSIONS}
+            />
+          </div>
+          <div className="editor" hidden={tab !== 'schema'}>
+            <Editor
+              label="input schema"
+              value={schema}
+              onChange={setSchema}
+              extensions={JSON_EXTENSIONS}
+            />
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }
