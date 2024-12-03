@@ -6,6 +6,7 @@ import { Editor } from './Editor';
 import { dslLanguage, jsonLanguage } from './language';
 import { dslLinter, parseSchema } from './lint';
 import { HASH_PREFIX, decodeState, encodeState } from './share';
+import { useDebounced } from './useDebounced';
 
 const EXAMPLE_PROGRAM = `.orders
   | filter(o => o.status == "paid")
@@ -80,7 +81,13 @@ export function App() {
   const [program, setProgram] = useState(EXAMPLE_PROGRAM);
   const [input, setInput] = useState(EXAMPLE_INPUT);
   const [schema, setSchema] = useState(EXAMPLE_SCHEMA);
-  const result = useMemo(() => run(program, input), [program, input]);
+  // big inputs make every keystroke re-run everything otherwise
+  const debouncedProgram = useDebounced(program, 200);
+  const debouncedInput = useDebounced(input, 200);
+  const result = useMemo(() => {
+    console.log('eval', debouncedProgram.length, debouncedInput.length);
+    return run(debouncedProgram, debouncedInput);
+  }, [debouncedProgram, debouncedInput]);
 
   const schemaRef = useRef<unknown>(undefined);
   schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
@@ -121,7 +128,10 @@ export function App() {
   }
 
   const [tab, setTab] = useState<'input' | 'schema'>('input');
-  const checked = useMemo(() => check(program, schemaRef.current), [program, schema]);
+  const checked = useMemo(
+    () => check(debouncedProgram, schemaRef.current),
+    [debouncedProgram, schema],
+  );
   const errors = checked.diagnostics.filter((d) => d.severity === 'error').length;
   const warnings = checked.diagnostics.length - errors;
 
