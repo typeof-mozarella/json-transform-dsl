@@ -1,3 +1,5 @@
+import { forceLinting } from '@codemirror/lint';
+import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { check, evaluate, formatError, showType } from '../../src/index.js';
 import { Editor } from './Editor';
@@ -83,6 +85,12 @@ export function App() {
   const schemaRef = useRef<unknown>(undefined);
   schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
   const [programExtensions] = useState(() => [dslLanguage, dslLinter(() => schemaRef.current)]);
+  const programView = useRef<EditorView | null>(null);
+
+  // the linter only runs on edits to the program itself
+  useEffect(() => {
+    if (programView.current) forceLinting(programView.current);
+  }, [schema]);
   const [shareNote, setShareNote] = useState('');
 
   // load a shared link once on startup
@@ -133,6 +141,7 @@ export function App() {
               value={program}
               onChange={setProgram}
               extensions={programExtensions}
+              viewRef={programView}
             />
             <div className="status">
               <span className="errors">{errors ? `${errors} error(s) ` : ''}</span>

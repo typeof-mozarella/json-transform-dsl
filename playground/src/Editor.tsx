@@ -1,16 +1,18 @@
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
   label: string;
   extensions?: Extension[];
+  // gives the parent access to the view, e.g. to force a re-lint
+  viewRef?: MutableRefObject<EditorView | null>;
 }
 
-export function Editor({ value, onChange, label, extensions = [] }: Props) {
+export function Editor({ value, onChange, label, extensions = [], viewRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // the view is created once, so it reads the latest callback through a ref
@@ -33,7 +35,11 @@ export function Editor({ value, onChange, label, extensions = [] }: Props) {
       }),
     });
     view.current = v;
-    return () => v.destroy();
+    if (viewRef) viewRef.current = v;
+    return () => {
+      v.destroy();
+      if (viewRef) viewRef.current = null;
+    };
     // value and extensions are only read on mount; later values come in below
   }, []);
 
