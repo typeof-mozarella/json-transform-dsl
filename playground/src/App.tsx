@@ -84,10 +84,10 @@ export function App() {
   // big inputs make every keystroke re-run everything otherwise
   const debouncedProgram = useDebounced(program, 200);
   const debouncedInput = useDebounced(input, 200);
-  const result = useMemo(() => {
-    console.log('eval', debouncedProgram.length, debouncedInput.length);
-    return run(debouncedProgram, debouncedInput);
-  }, [debouncedProgram, debouncedInput]);
+  const result = useMemo(
+    () => run(debouncedProgram, debouncedInput),
+    [debouncedProgram, debouncedInput],
+  );
 
   const schemaRef = useRef<unknown>(undefined);
   schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
