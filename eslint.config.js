@@ -17,4 +17,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['src/**', 'playground/src/**'],
+    rules: {
+      'no-console': 'error',
+    },
+  },
 );
