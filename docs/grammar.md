@@ -99,12 +99,11 @@ or `a != b`.
 ## Things that are easy to trip over
 
 **Open-ended forms.** `let`, `if` and lambdas don't have a closing token; their last part
-extends as far to the right as it can. These two are the same:
+extends as far to the right as it can:
 
 ```
-xs | map(x => x.price) | sum
-xs | map(x => x.price) | sum     // fine: the lambda ends at ")"
-
+xs | map(x => x.price) | sum     // the lambda ends at ")", sum gets the mapped array
+xs | (x => x.price) | sum        // same idea, the parentheses end the lambda
 xs | x => x.price | sum          // the lambda body is `x.price | sum`
 ```
 
