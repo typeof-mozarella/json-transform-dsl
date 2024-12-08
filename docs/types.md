@@ -102,8 +102,8 @@ Lambdas bound with `let` and called later are checked with `any` parameters.
 | `map() takes 2 argument(s), got 1`        | error    | arity, the hint shows the signature               |
 | `unknown variable 'x'`                    | error    | with a suggestion for typos                       |
 
-Field and variable typos get a "did you mean" hint when something is close enough (one edit
-per three characters, case-only differences first).
+Field, variable and enum value typos get a "did you mean" hint when something is close enough
+(one edit per three characters, rounded up; case-only differences first).
 
 ## Not done (yet)
 

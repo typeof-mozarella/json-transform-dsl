@@ -4,63 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { check, evaluate, formatError, showType } from '../../src/index.js';
 import { Editor } from './Editor';
 import { dslCompletions } from './complete';
+import { EXAMPLES } from './examples';
 import { dslLanguage, jsonLanguage } from './language';
 import { dslLinter, parseSchema } from './lint';
 import { HASH_PREFIX, decodeState, encodeState } from './share';
 import { useDebounced } from './useDebounced';
-
-const EXAMPLE_PROGRAM = `.orders
-  | filter(o => o.status == "paid")
-  | map(o => {id: o.id, total: o.items | map(i => i.qty * i.price) | sum})`;
-
-const EXAMPLE_INPUT = JSON.stringify(
-  {
-    orders: [
-      { id: 'A-1', status: 'paid', items: [{ qty: 2, price: 9.5 }] },
-      { id: 'A-2', status: 'draft', items: [{ qty: 1, price: 120 }] },
-      {
-        id: 'A-3',
-        status: 'paid',
-        items: [
-          { qty: 3, price: 4 },
-          { qty: 1, price: 30 },
-        ],
-      },
-    ],
-  },
-  null,
-  2,
-);
-
-const EXAMPLE_SCHEMA = JSON.stringify(
-  {
-    type: 'object',
-    required: ['orders'],
-    properties: {
-      orders: {
-        type: 'array',
-        items: {
-          type: 'object',
-          required: ['id', 'status', 'items'],
-          properties: {
-            id: { type: 'string' },
-            status: { enum: ['draft', 'paid', 'shipped'] },
-            items: {
-              type: 'array',
-              items: {
-                type: 'object',
-                required: ['qty', 'price'],
-                properties: { qty: { type: 'integer' }, price: { type: 'number' } },
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-  null,
-  2,
-);
 
 const JSON_EXTENSIONS = [jsonLanguage];
 
@@ -79,9 +27,9 @@ function run(program: string, inputText: string): { ok: boolean; text: string } 
 }
 
 export function App() {
-  const [program, setProgram] = useState(EXAMPLE_PROGRAM);
-  const [input, setInput] = useState(EXAMPLE_INPUT);
-  const [schema, setSchema] = useState(EXAMPLE_SCHEMA);
+  const [program, setProgram] = useState(EXAMPLES[0].program);
+  const [input, setInput] = useState(EXAMPLES[0].input);
+  const [schema, setSchema] = useState(EXAMPLES[0].schema);
   // big inputs make every keystroke re-run everything otherwise
   const debouncedProgram = useDebounced(program, 200);
   const debouncedInput = useDebounced(input, 200);
@@ -145,6 +93,24 @@ export function App() {
       <header>
         <h1>json-transform-dsl</h1>
         <span className="note">{shareNote}</span>
+        <select
+          aria-label="examples"
+          value=""
+          onChange={(e) => {
+            const ex = EXAMPLES[Number(e.target.value)];
+            if (!ex) return;
+            setProgram(ex.program);
+            setInput(ex.input);
+            setSchema(ex.schema);
+          }}
+        >
+          <option value="">examples...</option>
+          {EXAMPLES.map((ex, i) => (
+            <option key={ex.name} value={i}>
+              {ex.name}
+            </option>
+          ))}
+        </select>
         <button onClick={() => void share()}>share</button>
       </header>
       <div className="panes">

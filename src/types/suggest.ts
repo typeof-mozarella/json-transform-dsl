@@ -16,8 +16,8 @@ export function distance(a: string, b: string): number {
 }
 
 export function closest(name: string, candidates: Iterable<string>): string | undefined {
-  // roughly one typo per three characters, at least one
-  const limit = Math.max(1, Math.floor(name.length / 3));
+  // roughly one typo per three characters, rounded up ("payed" -> "paid" is two)
+  const limit = Math.max(1, Math.ceil(name.length / 3));
   let best: string | undefined;
   let bestDist = Infinity;
   for (const c of candidates) {
