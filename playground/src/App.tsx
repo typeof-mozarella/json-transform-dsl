@@ -102,6 +102,9 @@ export function App() {
             setProgram(ex.program);
             setInput(ex.input);
             setSchema(ex.schema);
+            // an old share link in the address bar would bring the previous state back on reload
+            window.history.replaceState(null, '', window.location.pathname);
+            setShareNote('');
           }}
         >
           <option value="">examples...</option>
