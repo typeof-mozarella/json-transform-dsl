@@ -26,6 +26,7 @@
     "format:check": "prettier --check src test playground/src playground/index.html eslint.config.js vitest.config.ts vite.config.ts"
   },
   "devDependencies": {
+    "@codemirror/autocomplete": "^6.18.3",
     "@codemirror/commands": "^6.7.1",
     "@codemirror/language": "^6.10.3",
     "@codemirror/lint": "^6.8.3",

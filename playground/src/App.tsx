@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { check, evaluate, formatError, showType } from '../../src/index.js';
 import { Editor } from './Editor';
+import { dslCompletions } from './complete';
 import { dslLanguage, jsonLanguage } from './language';
 import { dslLinter, parseSchema } from './lint';
 import { HASH_PREFIX, decodeState, encodeState } from './share';
@@ -91,7 +92,11 @@ export function App() {
 
   const schemaRef = useRef<unknown>(undefined);
   schemaRef.current = useMemo(() => parseSchema(schema), [schema]);
-  const [programExtensions] = useState(() => [dslLanguage, dslLinter(() => schemaRef.current)]);
+  const [programExtensions] = useState(() => [
+    dslLanguage,
+    dslLanguage.data.of({ autocomplete: dslCompletions(() => schemaRef.current) }),
+    dslLinter(() => schemaRef.current),
+  ]);
   const programView = useRef<EditorView | null>(null);
 
   // the linter only runs on edits to the program itself
