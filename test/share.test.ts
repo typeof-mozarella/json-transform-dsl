@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeState, encodeState } from '../playground/src/share.js';
+import { MAX_DECODED_BYTES, decodeState, encodeState } from '../playground/src/share.js';
 
 describe('share links', () => {
   it('round trips', async () => {
@@ -28,5 +28,16 @@ describe('share links', () => {
   it('defaults a missing schema', async () => {
     const encoded = await encodeState({ program: '1', input: 'null' } as never);
     expect(await decodeState(encoded)).toEqual({ program: '1', input: 'null', schema: '' });
+  });
+
+  it('refuses links that inflate to something huge', async () => {
+    const bomb = await encodeState({
+      program: ' '.repeat(MAX_DECODED_BYTES * 4),
+      input: '',
+      schema: '',
+    });
+    // tiny link, enormous payload
+    expect(bomb.length).toBeLessThan(20_000);
+    expect(await decodeState(bomb)).toBe(null);
   });
 });

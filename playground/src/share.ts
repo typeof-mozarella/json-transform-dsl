@@ -26,7 +26,15 @@ interface Transform {
   writable: WritableStream<Uint8Array>;
 }
 
-async function pipe(bytes: Uint8Array, transform: Transform): Promise<Uint8Array> {
+// A link is untrusted input: a few KB of deflate can expand to gigabytes. Programs and inputs
+// that people actually share are far below this.
+export const MAX_DECODED_BYTES = 2 * 1024 * 1024;
+
+async function pipe(
+  bytes: Uint8Array,
+  transform: Transform,
+  limit = Infinity,
+): Promise<Uint8Array> {
   const writer = transform.writable.getWriter();
   // errors surface on the reading side
   writer
@@ -41,6 +49,10 @@ async function pipe(bytes: Uint8Array, transform: Transform): Promise<Uint8Array
     if (done) break;
     chunks.push(value);
     size += value.length;
+    if (size > limit) {
+      await reader.cancel();
+      throw new Error('shared state is too large');
+    }
   }
   const out = new Uint8Array(size);
   let offset = 0;
@@ -58,7 +70,11 @@ export async function encodeState(state: SharedState): Promise<string> {
 
 export async function decodeState(encoded: string): Promise<SharedState | null> {
   try {
-    const bytes = await pipe(fromBase64Url(encoded), new DecompressionStream('deflate-raw'));
+    const bytes = await pipe(
+      fromBase64Url(encoded),
+      new DecompressionStream('deflate-raw'),
+      MAX_DECODED_BYTES,
+    );
     const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (typeof value !== 'object' || value === null) return null;
     const { program, input, schema } = value as Record<string, unknown>;
