@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 - 2024-12-10
+
+The playground.
+
+- `playground/`: Vite + React + CodeMirror 6. Programs are linted against the input schema as
+  you type, with completions for builtins, keywords and schema fields
+- share links: the program, input and schema go into the URL hash (deflate-raw + base64url);
+  decoding is capped at 2 MB so a small link can't expand into something huge
+- a few examples, including one that never terminates on its own
+- docs: grammar, semantics, a language reference in the README
+- CI: lint, format check, typecheck, tests with coverage, build
+- `BUILTINS` is exported, with signatures and one-line docs
+- "did you mean" also covers enum values, and accepts two edits on longer words
+
 ## 0.2.0 - 2024-11-11
 
 Static checking against a JSON Schema.
