@@ -279,9 +279,16 @@ class Parser {
       const close = this.next();
       seg = { kind: 'wildcard', span: join(t, close) };
     } else {
-      const index = this.expression(0);
-      const close = this.expect(']');
-      seg = { kind: 'index', index, span: join(t, close) };
+      const index = this.peek().type === ':' ? null : this.expression(0);
+      if (this.peek().type === ':') {
+        this.next();
+        const end = this.peek().type === ']' ? null : this.expression(0);
+        const close = this.expect(']');
+        seg = { kind: 'slice', start: index, end, span: join(t, close) };
+      } else {
+        const close = this.expect(']', "']' or ':'");
+        seg = { kind: 'index', index: index!, span: join(t, close) };
+      }
     }
     if (left.type === 'Path' && !this.grouped.has(left)) {
       return { ...left, segments: [...left.segments, seg], span: join(left.span, seg.span) };

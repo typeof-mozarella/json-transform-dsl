@@ -67,7 +67,15 @@ function uses(node: Node, name: string): boolean {
     case 'Ident':
       return node.name === name;
     case 'Path':
-      return u(node.base) || node.segments.some((s) => s.kind === 'index' && u(s.index));
+      return (
+        u(node.base) ||
+        node.segments.some((s) =>
+          s.kind === 'index'
+            ? u(s.index)
+            : s.kind === 'slice' &&
+              ((s.start !== null && u(s.start)) || (s.end !== null && u(s.end))),
+        )
+      );
     case 'Call':
       return u(node.callee) || node.args.some(u);
     case 'Unary':
@@ -468,6 +476,12 @@ class Checker {
         t = this.wildcard(t, seg.span);
       } else if (seg.kind === 'field') {
         t = this.field(t, seg.name, seg.span);
+      } else if (seg.kind === 'slice') {
+        for (const bound of [seg.start, seg.end]) {
+          if (bound) this.expectKinds(this.infer(bound, env), ['number'], 'slice', bound.span);
+        }
+        this.expectKinds(t, ['array', 'string'], 'slice', seg.span);
+        t = union(...members(t).map((m) => (baseKind(m) === 'string' ? STRING : m)));
       } else {
         const index = this.infer(seg.index, env);
         t = this.index(t, index, seg.index, seg.span);

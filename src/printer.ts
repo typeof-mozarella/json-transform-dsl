@@ -60,6 +60,8 @@ function segment(seg: Segment): string {
       return `[${print(seg.index)}]`;
     case 'wildcard':
       return '[*]';
+    case 'slice':
+      return `[${seg.start ? print(seg.start) : ''}:${seg.end ? print(seg.end) : ''}]`;
   }
 }
 

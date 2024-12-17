@@ -177,3 +177,23 @@ describe('pipes', () => {
     expect(() => evaluate('1 | 2', null)).toThrow(/number is not a function/);
   });
 });
+
+describe('slices', () => {
+  it('slices arrays and strings', () => {
+    expect(evaluate('.tags[0:1]', input)).toEqual(['x']);
+    expect(evaluate('.orders[1:][*].id', input)).toEqual([2]);
+    expect(evaluate('.name[:-1]', input)).toBe('Ad');
+    expect(evaluate('.name[:]', input)).toBe('Ada');
+    expect(evaluate('let n = 1 in [1, 2, 3, 4][n:n + 2]', null)).toEqual([2, 3]);
+  });
+
+  it('works inside projections', () => {
+    expect(evaluate('.orders[*].items[:1][*].sku', input)).toEqual(['a', 'c']);
+  });
+
+  it('passes null through and rejects the rest', () => {
+    expect(evaluate('.nope[1:]', input)).toBe(null);
+    expect(() => evaluate('.age[1:]', input)).toThrow(/cannot slice number/);
+    expect(() => evaluate('.tags[0.5:]', input)).toThrow(/slice bounds must be integers/);
+  });
+});

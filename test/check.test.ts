@@ -199,4 +199,13 @@ describe('check', () => {
     expect(diags('let a = 1 in map([1], x => a)')).toEqual([]);
     expect(diags('let _a = 1 in 2')).toEqual([]);
   });
+
+  it('types slices', () => {
+    expect(typeOf('.items[1:]')).toMatch(/^\{ sku: string.*\}\[\]$/);
+    expect(typeOf('.id[:3]')).toBe('string');
+    expect(diags('.items[0].qty[1:]')).toEqual([
+      'error: slice expects array or string, got number',
+    ]);
+    expect(diags('.items["a":]')).toEqual(['error: slice expects number, got "a"']);
+  });
 });

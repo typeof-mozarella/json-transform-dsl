@@ -231,6 +231,10 @@ export class Interpreter implements Runtime {
         });
       } else if (seg.kind === 'field') {
         values = values.map((v) => this.field(v, seg.name, seg.span));
+      } else if (seg.kind === 'slice') {
+        const start = seg.start ? this.eval(seg.start, scope) : null;
+        const end = seg.end ? this.eval(seg.end, scope) : null;
+        values = values.map((v) => this.slice(v, start, end, seg.span));
       } else {
         const key = this.eval(seg.index, scope);
         values = values.map((v) => this.index(v, key, seg.span));
@@ -245,6 +249,24 @@ export class Interpreter implements Runtime {
     if (Array.isArray(v))
       fail(`cannot read field '${name}' of an array (did you mean [*].${name}?)`, span);
     return fail(`cannot read field '${name}' of ${typeOf(v)}`, span);
+  }
+
+  private slice(v: Value, start: Value, end: Value, span: Span): Value {
+    if (v === null) return null;
+    for (const bound of [start, end]) {
+      if (bound !== null && (typeof bound !== 'number' || !Number.isInteger(bound))) {
+        fail(`slice bounds must be integers, got ${typeOf(bound)}`, span);
+      }
+    }
+    const a = (start ?? undefined) as number | undefined;
+    const b = (end ?? undefined) as number | undefined;
+    if (typeof v === 'string') return v.slice(a, b);
+    if (Array.isArray(v)) {
+      const out = v.slice(a, b);
+      this.tick(out.length, span);
+      return out;
+    }
+    return fail(`cannot slice ${typeOf(v)}`, span);
   }
 
   private index(v: Value, key: Value, span: Span): Value {

@@ -21,7 +21,9 @@ export type UnaryOp = '-' | 'not';
 export type Segment =
   | { kind: 'field'; name: string; span: Span }
   | { kind: 'index'; index: Node; span: Span }
-  | { kind: 'wildcard'; span: Span };
+  | { kind: 'wildcard'; span: Span }
+  // [start:end], either side may be left out
+  | { kind: 'slice'; start: Node | null; end: Node | null; span: Span };
 
 export interface Param {
   name: string;

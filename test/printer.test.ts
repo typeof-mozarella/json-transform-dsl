@@ -37,3 +37,12 @@ describe('printer', () => {
     expect(roundTrip('-(-x)')).toBe('--x');
   });
 });
+
+describe('printer: slices', () => {
+  it('prints all the forms', () => {
+    expect(roundTrip('.a[1:2]')).toBe('.a[1:2]');
+    expect(roundTrip('.a[ : -1 ]')).toBe('.a[:-1]');
+    expect(roundTrip('.a[2:]')).toBe('.a[2:]');
+    expect(roundTrip('.a[:]')).toBe('.a[:]');
+  });
+});
