@@ -67,6 +67,7 @@ checked against the schema as you type. "share" puts the whole state into the UR
 | `.a.b`, `x.a`              | fields; a missing field is `null`, a field of `null` is `null` |
 | `."with spaces"`, `.a["k"]` | fields that aren't identifiers                              |
 | `.items[0]`, `.items[-1]`  | indices, negative from the end, out of range is `null`       |
+| `.items[1:3]`, `.name[:-1]` | slices of arrays and strings                               |
 | `.items[*].name`           | wildcard: the rest of the path runs on every element         |
 | `.prices.*`                | all values of an object                                      |
 

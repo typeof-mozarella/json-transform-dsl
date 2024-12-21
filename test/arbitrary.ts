@@ -83,6 +83,9 @@ function makeNode({
       fieldName.map((name): Segment => ({ kind: 'field', name, span })),
       node.map((index): Segment => ({ kind: 'index', index, span })),
       fc.constant<Segment>({ kind: 'wildcard', span }),
+      fc
+        .tuple(fc.option(node, { nil: null }), fc.option(node, { nil: null }))
+        .map(([start, end]): Segment => ({ kind: 'slice', start, end, span })),
     );
     const arrayItem: fc.Arbitrary<ArrayItem> = fc.oneof(
       node.map((value): ArrayItem => ({ kind: 'item', value })),

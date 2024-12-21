@@ -41,7 +41,7 @@ term       = unary { ( "*" | "/" | "%" ) unary } ;
 unary      = ( "-" | "not" ) unary | postfix ;
 
 postfix    = primary { segment | call } ;
-segment    = "." name | ".*" | "[" "*" "]" | "[" expr "]" ;
+segment    = "." name | ".*" | "[" "*" "]" | "[" expr "]" | "[" [ expr ] ":" [ expr ] "]" ;
 call       = "(" [ expr { "," expr } [ "," ] ] ")" ;
 name       = ident | keyword | string ;
 

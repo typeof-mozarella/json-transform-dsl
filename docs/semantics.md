@@ -32,6 +32,9 @@ and `or` short-circuit and always return a boolean.
 Negative indices count from the end: `.items[-1]` is the last item. Indices have to be
 integers.
 
+Slices work on arrays and strings like JS `slice`: `.items[1:3]`, `.items[2:]`, `.name[:-1]`.
+Either bound can be left out, bounds are integers, a slice of `null` is `null`.
+
 Only **own** properties are visible. `.constructor`, `.__proto__`, `.toString` are ordinary
 field names: they read whatever the data has under that key, usually `null`.
 
