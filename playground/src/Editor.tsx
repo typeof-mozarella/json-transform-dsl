@@ -1,7 +1,7 @@
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 interface Props {
   value: string;
@@ -9,7 +9,7 @@ interface Props {
   label: string;
   extensions?: Extension[];
   // gives the parent access to the view, e.g. to force a re-lint
-  viewRef?: MutableRefObject<EditorView | null>;
+  viewRef?: RefObject<EditorView | null>;
 }
 
 export function Editor({ value, onChange, label, extensions = [], viewRef }: Props) {
