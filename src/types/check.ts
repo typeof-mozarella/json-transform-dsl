@@ -100,6 +100,47 @@ function uses(node: Node, name: string): boolean {
   }
 }
 
+// Narrowing: `if .note != null then upper(.note) else ""` should not warn. Refined types live
+// in the same env as variables; a variable refines under its own name, a path under a key
+// starting with "@" (which can't clash with an identifier).
+function pathKey(node: Node): string | null {
+  if (node.type === 'Ident') return node.name;
+  if (node.type !== 'Path') return null;
+  let key: string;
+  if (node.base.type === 'Input') key = '@';
+  else if (node.base.type === 'Ident') key = `@${node.base.name}`;
+  else return null;
+  for (const seg of node.segments) {
+    if (seg.kind === 'field') key += `.${JSON.stringify(seg.name)}`;
+    else if (seg.kind === 'index' && seg.index.type === 'Literal' && seg.index.value !== null) {
+      key += `[${JSON.stringify(seg.index.value)}]`;
+    } else return null;
+  }
+  return key;
+}
+
+// binds a variable and forgets what was known about paths through an older one of that name
+function bind(env: Env, name: string, t: Type): Map<string, Type> {
+  const out = new Map(env);
+  out.set(name, t);
+  for (const k of out.keys()) {
+    if (k.startsWith(`@${name}.`) || k.startsWith(`@${name}[`)) out.delete(k);
+  }
+  return out;
+}
+
+function refine(env: Env, facts: ReadonlyMap<string, Type>): Env {
+  if (!facts.size) return env;
+  return new Map([...env, ...facts]);
+}
+
+const NO_FACTS: ReadonlyMap<string, Type> = new Map();
+
+interface Facts {
+  whenTrue: ReadonlyMap<string, Type>;
+  whenFalse: ReadonlyMap<string, Type>;
+}
+
 export function check(src: string, schema?: unknown): CheckResult {
   let ast: Node;
   try {
@@ -175,7 +216,8 @@ class Checker {
         const t = env.get(node.name);
         if (t) return t;
         if (BUILTINS.has(node.name)) return builtinType(node.name);
-        const guess = closest(node.name, [...env.keys(), ...BUILTINS.keys()]);
+        const names = [...env.keys()].filter((k) => !k.startsWith('@'));
+        const guess = closest(node.name, [...names, ...BUILTINS.keys()]);
         this.report(
           'error',
           `unknown variable '${node.name}'`,
@@ -198,7 +240,7 @@ class Checker {
         let inner = env;
         node.bindings.forEach((b, i) => {
           const t = this.infer(b.value, inner);
-          inner = new Map([...inner, [b.name, t]]);
+          inner = bind(inner, b.name, t);
           const rest: Node = { ...node, bindings: node.bindings.slice(i + 1) };
           if (!b.name.startsWith('_') && !uses(rest, b.name)) {
             this.report(
@@ -211,9 +253,14 @@ class Checker {
         });
         return this.infer(node.body, inner);
       }
-      case 'If':
+      case 'If': {
         this.infer(node.cond, env);
-        return union(this.infer(node.then, env), this.infer(node.else, env));
+        const facts = this.narrow(node.cond, env);
+        return union(
+          this.infer(node.then, refine(env, facts.whenTrue)),
+          this.infer(node.else, refine(env, facts.whenFalse)),
+        );
+      }
       case 'Array': {
         const items: Type[] = [];
         for (const item of node.items) {
@@ -254,8 +301,8 @@ class Checker {
         return this.call(r, [piped], r.span, env);
       }
       case 'Lambda': {
-        const inner = new Map(env);
-        for (const p of node.params) inner.set(p.name, ANY);
+        let inner: Env = env;
+        for (const p of node.params) inner = bind(inner, p.name, ANY);
         return {
           kind: 'function',
           params: node.params.map(() => ANY),
@@ -271,9 +318,9 @@ class Checker {
 
   // checks a lambda body with known parameter types
   private lambdaBody(node: NodeOf<'Lambda'>, params: Type[], env: Env): Type {
-    const inner = new Map(env);
+    let inner: Env = env;
     // missing arguments are null at runtime
-    node.params.forEach((p, i) => inner.set(p.name, params[i] ?? NULL));
+    node.params.forEach((p, i) => (inner = bind(inner, p.name, params[i] ?? NULL)));
     return this.infer(node.body, inner);
   }
 
@@ -361,6 +408,39 @@ class Checker {
     // anything the rule didn't look at still gets checked on its own
     for (let i = 0; i < args.length; i++) if (!types.has(i) && !called.has(i)) cx.arg(i);
     return result;
+  }
+
+  // type of an expression without reporting anything (it was or will be checked elsewhere)
+  private quietly(node: Node, env: Env): Type {
+    const before = this.diagnostics.length;
+    const t = this.infer(node, env);
+    this.diagnostics.length = before;
+    return t;
+  }
+
+  // what a condition tells us when it is true / false
+  narrow(cond: Node, env: Env): Facts {
+    if (cond.type === 'Unary' && cond.op === 'not') {
+      const f = this.narrow(cond.operand, env);
+      return { whenTrue: f.whenFalse, whenFalse: f.whenTrue };
+    }
+    if (cond.type === 'Binary' && (cond.op === '==' || cond.op === '!=')) {
+      const isNull = (n: Node) => n.type === 'Literal' && n.value === null;
+      const subject = isNull(cond.right) ? cond.left : isNull(cond.left) ? cond.right : null;
+      const key = subject && pathKey(subject);
+      if (!subject || !key) return { whenTrue: NO_FACTS, whenFalse: NO_FACTS };
+      const notNull = new Map([[key, nonNull(this.quietly(subject, env))]]);
+      const isNullFacts = new Map([[key, NULL]]);
+      return cond.op === '!='
+        ? { whenTrue: notNull, whenFalse: isNullFacts }
+        : { whenTrue: isNullFacts, whenFalse: notNull };
+    }
+    // a plain truthiness test: `if .note then ...`
+    const key = pathKey(cond);
+    if (key) {
+      return { whenTrue: new Map([[key, nonNull(this.quietly(cond, env))]]), whenFalse: NO_FACTS };
+    }
+    return { whenTrue: NO_FACTS, whenFalse: NO_FACTS };
   }
 
   private spreadInto(fields: Map<string, Field>, t: Type, span: Span): void {
@@ -487,6 +567,8 @@ class Checker {
         t = this.index(t, index, seg.index, seg.span);
       }
     }
+    const key = pathKey(node);
+    if (key && env.has(key)) return env.get(key)!;
     return projected ? arrayOf(t) : t;
   }
 
