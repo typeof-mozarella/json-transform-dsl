@@ -105,9 +105,26 @@ Lambdas bound with `let` and called later are checked with `any` parameters.
 Field, variable and enum value typos get a "did you mean" hint when something is close enough
 (one edit per three characters, rounded up; case-only differences first).
 
+## Narrowing
+
+Null checks narrow types in the code they guard:
+
+```
+if .note != null then upper(.note) else ""      // no warning
+.note == null or upper(.note) == "X"            // no warning
+if .customer.email then send(.customer.email) else null
+```
+
+What counts as a check: `x == null`, `x != null` (either order), a plain truthiness test
+(`if x then ...`), `not`, and combinations with `and` / `or`. What can be narrowed:
+variables and simple paths, meaning fields and literal indices starting from the input or
+from a variable (`.a.b[0]`, `x.a`). Rebinding a variable with `let` or a lambda parameter
+forgets what was learned about it.
+
+Not tracked: wildcards and computed indices, checks hidden inside function calls
+(`filter(xs, x => x != null)` still has the old element type), and `has()`.
+
 ## Not done (yet)
 
-- no narrowing: `if .note != null then upper(.note) else ""` still warns that `.note` is
-  possibly null. Use `upper(.note ?? "")` for now
 - no recursive types, no `$ref`
 - the accumulator in `reduce` is `any`
