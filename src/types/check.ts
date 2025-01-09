@@ -420,6 +420,16 @@ class Checker {
 
   // what a condition tells us when it is true / false
   narrow(cond: Node, env: Env): Facts {
+    if (cond.type === 'Binary' && cond.op === 'and') {
+      const a = this.narrow(cond.left, env);
+      const b = this.narrow(cond.right, refine(env, a.whenTrue));
+      return { whenTrue: new Map([...a.whenTrue, ...b.whenTrue]), whenFalse: NO_FACTS };
+    }
+    if (cond.type === 'Binary' && cond.op === 'or') {
+      const a = this.narrow(cond.left, env);
+      const b = this.narrow(cond.right, refine(env, a.whenFalse));
+      return { whenTrue: NO_FACTS, whenFalse: new Map([...a.whenFalse, ...b.whenFalse]) };
+    }
     if (cond.type === 'Unary' && cond.op === 'not') {
       const f = this.narrow(cond.operand, env);
       return { whenTrue: f.whenFalse, whenFalse: f.whenTrue };
@@ -453,7 +463,11 @@ class Checker {
 
   private binary(op: BinaryOp, l: Node, r: Node, env: Env, span: Span): Type {
     const left = this.infer(l, env);
-    const right = this.infer(r, env);
+    // `a and b` only evaluates b when a is truthy, `a or b` when it isn't
+    let rightEnv = env;
+    if (op === 'and') rightEnv = refine(env, this.narrow(l, env).whenTrue);
+    if (op === 'or') rightEnv = refine(env, this.narrow(l, env).whenFalse);
+    const right = this.infer(r, rightEnv);
     switch (op) {
       case 'and':
       case 'or':
