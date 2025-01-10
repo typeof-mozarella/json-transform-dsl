@@ -605,7 +605,8 @@ class Checker {
     this.expectKinds(index, ['number', 'string'], 'index', indexNode.span);
     const out: Type[] = [];
     for (const m of members(t)) {
-      if (m.kind === 'array') out.push(m.element);
+      // out of range gives null at runtime
+      if (m.kind === 'array') out.push(m.element, NULL);
       else if (baseKind(m) === 'string') out.push(STRING);
       else if (m.kind === 'object') out.push(ANY);
       else if (m.kind === 'any' || m.kind === 'null') out.push(m);

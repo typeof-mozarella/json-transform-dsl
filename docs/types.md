@@ -73,8 +73,7 @@ Paths follow the runtime rules:
   `number | null`;
 - a field on `null` is `null`, so `.a.b.c` on a nullable `a` stays quiet and the result just
   picks up `null`;
-- array indexing gives the element type, **not** `T | null`, even though an index out of range
-  gives `null` at runtime. Checking every `[0]` would be too noisy to be useful;
+- array indexing gives `T | null`, because an index out of range gives `null` at runtime;
 - `[*]` and `.*` turn the rest of the path into an array of whatever it reads.
 
 Operators want the same types the interpreter does: numbers for arithmetic, `+` on two numbers,

@@ -89,7 +89,7 @@ describe('check', () => {
     expect(diags('upper(.items)')).toEqual([
       expect.stringMatching(/^error: upper\(\) expects string, got \{ sku: string/),
     ]);
-    expect(diags('.items[0].qty < "3"')).toEqual(['error: cannot compare number with "3"']);
+    expect(diags('.items[0].qty < "3"')).toEqual(['error: cannot compare number | null with "3"']);
   });
 
   it('warns about possibly null values and accepts a default', () => {
@@ -204,7 +204,7 @@ describe('check', () => {
     expect(typeOf('.items[1:]')).toMatch(/^\{ sku: string.*\}\[\]$/);
     expect(typeOf('.id[:3]')).toBe('string');
     expect(diags('.items[0].qty[1:]')).toEqual([
-      'error: slice expects array or string, got number',
+      'error: slice expects array or string, got number | null',
     ]);
     expect(diags('.items["a":]')).toEqual(['error: slice expects number, got "a"']);
   });
