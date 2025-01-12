@@ -56,6 +56,18 @@ const binaryOps: BinaryOp[] = [
   '??',
 ];
 
+// the parser never produces empty or adjacent text parts
+function templateParts(raw: (string | Node)[]): (string | Node)[] {
+  const out: (string | Node)[] = [];
+  for (const p of raw) {
+    if (p === '') continue;
+    const last = out.at(-1);
+    if (typeof p === 'string' && typeof last === 'string') out[out.length - 1] = last + p;
+    else out.push(p);
+  }
+  return out;
+}
+
 interface Pools {
   ident: fc.Arbitrary<string>;
   field: fc.Arbitrary<string>;
@@ -157,6 +169,9 @@ function makeNode({
         fc
           .array(entry, { maxLength: 3 })
           .map((entries): Node => ({ type: 'Object', entries, span })),
+        fc
+          .array(fc.oneof(anyString, node), { maxLength: 4 })
+          .map((raw): Node => ({ type: 'Template', parts: templateParts(raw), span })),
       ),
     };
   }).node;

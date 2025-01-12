@@ -43,6 +43,14 @@ describe('highlighting', () => {
     ]);
   });
 
+  it('treats a template as one token', () => {
+    expect(tokens(dslTokens, '`a ${x} b` + 1')).toEqual([
+      'string.special:`a ${x} b`',
+      'operator:+',
+      'number:1',
+    ]);
+  });
+
   it('tells json keys from values', () => {
     expect(tokens(jsonTokens, '{"a": "b", "n": -1.5, "ok": true}')).toEqual([
       'propertyName:"a"',

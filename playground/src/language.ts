@@ -15,6 +15,8 @@ export const dslTokens: StreamParser<unknown> = {
       return 'comment';
     }
     if (stream.match(/^"(?:[^"\\]|\\.)*"?/) || stream.match(/^'(?:[^'\\]|\\.)*'?/)) return 'string';
+    // templates as one token, interpolations included; good enough for a single line
+    if (stream.match(/^`(?:[^`\\]|\\.)*`?/)) return 'string.special';
     if (stream.match(/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) return 'number';
     // .field right after a dot
     if (stream.match(/^\.[A-Za-z_][A-Za-z0-9_]*/)) return 'propertyName';
