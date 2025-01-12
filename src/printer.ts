@@ -116,6 +116,14 @@ export function print(node: Node): string {
       return `[${node.items
         .map((i) => (i.kind === 'spread' ? `...${print(i.value)}` : print(i.value)))
         .join(', ')}]`;
+    case 'Template':
+      return `\`${node.parts
+        .map((p) =>
+          typeof p === 'string'
+            ? p.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${')
+            : `\${${print(p)}}`,
+        )
+        .join('')}\``;
     case 'Object': {
       const entries = node.entries.map((e) => {
         switch (e.kind) {

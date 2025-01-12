@@ -97,6 +97,8 @@ function uses(node: Node, name: string): boolean {
       return node.items.some((i) => u(i.value));
     case 'Object':
       return node.entries.some((e) => (e.kind === 'computed' ? u(e.key) : false) || u(e.value));
+    case 'Template':
+      return node.parts.some((p) => typeof p !== 'string' && u(p));
   }
 }
 
@@ -291,6 +293,24 @@ class Checker {
         }
         return objectOf(fields, rest);
       }
+      case 'Template':
+        for (const part of node.parts) {
+          if (typeof part === 'string') continue;
+          const t = this.infer(part, env);
+          if (t.kind === 'function') {
+            this.report('error', 'cannot put a function into a template', part.span);
+          } else if (t.kind === 'null') {
+            this.report('warning', 'this is always null and comes out as "null"', part.span);
+          } else if (canBeNull(t)) {
+            this.report(
+              'warning',
+              'possibly null: comes out as "null" in the text',
+              part.span,
+              NULL_HINT,
+            );
+          }
+        }
+        return STRING;
       case 'Call':
         return this.call(node.callee, node.args.map(argOf), node.span, env);
       case 'Pipe': {

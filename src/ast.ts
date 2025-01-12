@@ -56,6 +56,8 @@ export type Node =
   | { type: 'Let'; bindings: Binding[]; body: Node; span: Span }
   | { type: 'Lambda'; params: Param[]; body: Node; span: Span }
   | { type: 'Array'; items: ArrayItem[]; span: Span }
-  | { type: 'Object'; entries: ObjectEntry[]; span: Span };
+  | { type: 'Object'; entries: ObjectEntry[]; span: Span }
+  // `text ${expr} text`: strings are literal text
+  | { type: 'Template'; parts: (string | Node)[]; span: Span };
 
 export type NodeOf<T extends Node['type']> = Extract<Node, { type: T }>;

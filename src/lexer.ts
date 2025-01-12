@@ -43,7 +43,12 @@ export type Punct =
   | '%'
   | '??';
 
-export type TokenType = 'num' | 'str' | 'ident' | 'eof' | Keyword | Punct;
+export type TokenType = 'num' | 'str' | 'template' | 'ident' | 'eof' | Keyword | Punct;
+
+// a piece of a `template ${string}`: literal text, or the source range of an interpolation
+export type TemplatePart =
+  | { kind: 'text'; value: string }
+  | { kind: 'expr'; start: number; end: number };
 
 export interface Token {
   type: TokenType;
@@ -51,6 +56,7 @@ export interface Token {
   text: string;
   // decoded value for strings and numbers
   value?: string | number;
+  parts?: TemplatePart[];
   start: number;
   end: number;
 }
@@ -64,6 +70,8 @@ const keywordSet = new Set<string>(KEYWORDS);
 const ESCAPES: Record<string, string> = {
   '"': '"',
   "'": "'",
+  '`': '`',
+  $: '$',
   '\\': '\\',
   '/': '/',
   b: '\b',
@@ -99,110 +107,149 @@ export function isKeyword(s: string): s is Keyword {
   return keywordSet.has(s);
 }
 
-export function tokenize(src: string): Token[] {
+// Tokenizes src[from, to). Offsets in the tokens are always offsets into the whole src, which
+// is what lets template interpolations be parsed in place.
+export function tokenize(src: string, from = 0, to = src.length): Token[] {
   const out: Token[] = [];
-  let i = 0;
+  let i = from;
+  for (;;) {
+    const tok = lexToken(src, i, to);
+    out.push(tok);
+    if (tok.type === 'eof') return out;
+    i = tok.end;
+  }
+}
 
-  const fail = (msg: string, start: number, end = start + 1): never => {
-    throw new DslError('syntax', msg, { start, end });
-  };
+function fail(msg: string, start: number, end = start + 1): never {
+  throw new DslError('syntax', msg, { start, end });
+}
 
-  while (true) {
-    // whitespace and // comments
-    while (i < src.length) {
-      const c = src[i];
-      if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
-        i++;
-      } else if (c === '/' && src[i + 1] === '/') {
-        while (i < src.length && src[i] !== '\n') i++;
-      } else {
-        break;
-      }
+// reads one escape sequence at src[i] (the backslash), returns [decoded, length]
+function escape(src: string, i: number, to: number): [string, number] {
+  const esc = i + 1 < to ? src[i + 1] : undefined;
+  if (esc === 'u') {
+    const hex = src.slice(i + 2, Math.min(i + 6, to));
+    if (hex.length < 4 || ![...hex].every(isHex)) fail('bad \\u escape', i, i + 2 + hex.length);
+    return [String.fromCharCode(parseInt(hex, 16)), 6];
+  }
+  if (esc !== undefined && esc in ESCAPES) return [ESCAPES[esc], 2];
+  return fail(`unknown escape '\\${esc ?? ''}'`, i, i + 2);
+}
+
+// finds the '}' closing an interpolation that starts at i, by lexing what's inside
+function closingBrace(src: string, i: number, to: number, open: number): number {
+  let depth = 0;
+  for (;;) {
+    const tok = lexToken(src, i, to);
+    if (tok.type === 'eof') fail('unterminated ${ in template', open, open + 2);
+    if (tok.type === '{') depth++;
+    if (tok.type === '}') {
+      if (depth === 0) return tok.start;
+      depth--;
     }
-    if (i >= src.length) break;
+    i = tok.end;
+  }
+}
 
-    const start = i;
+function lexToken(src: string, i: number, to: number): Token {
+  // whitespace and // comments
+  while (i < to) {
     const c = src[i];
-
-    if (isDigit(c)) {
-      while (isDigit(src[i])) i++;
-      if (src[i] === '.' && isDigit(src[i + 1])) {
-        i++;
-        while (isDigit(src[i])) i++;
-      }
-      if (src[i] === 'e' || src[i] === 'E') {
-        let j = i + 1;
-        if (src[j] === '+' || src[j] === '-') j++;
-        if (!isDigit(src[j])) fail('malformed number exponent', start, j);
-        i = j;
-        while (isDigit(src[i])) i++;
-      }
-      const text = src.slice(start, i);
-      out.push({ type: 'num', text, value: Number(text), start, end: i });
-      continue;
-    }
-
-    if (isIdentStart(c)) {
-      while (isIdentPart(src[i])) i++;
-      const text = src.slice(start, i);
-      out.push({ type: isKeyword(text) ? text : 'ident', text, start, end: i });
-      continue;
-    }
-
-    if (c === '"' || c === "'") {
-      const quote = c;
-      let value = '';
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
       i++;
-      while (true) {
-        if (i >= src.length || src[i] === '\n') fail('unterminated string', start, i);
-        const ch = src[i];
-        if (ch === quote) {
-          i++;
-          break;
-        }
-        if (ch === '\\') {
-          const esc = src[i + 1];
-          if (esc === 'u') {
-            const hex = src.slice(i + 2, i + 6);
-            if (hex.length < 4 || ![...hex].every(isHex))
-              fail('bad \\u escape', i, i + 2 + hex.length);
-            value += String.fromCharCode(parseInt(hex, 16));
-            i += 6;
-          } else if (esc !== undefined && esc in ESCAPES) {
-            value += ESCAPES[esc];
-            i += 2;
-          } else {
-            fail(`unknown escape '\\${esc ?? ''}'`, i, i + 2);
-          }
-          continue;
-        }
-        value += ch;
-        i++;
-      }
-      out.push({ type: 'str', text: src.slice(start, i), value, start, end: i });
-      continue;
+    } else if (c === '/' && i + 1 < to && src[i + 1] === '/') {
+      while (i < to && src[i] !== '\n') i++;
+    } else {
+      break;
     }
+  }
+  if (i >= to) return { type: 'eof', text: '', start: i, end: i };
 
-    const three = src.slice(i, i + 3);
-    if (PUNCT3.includes(three)) {
-      i += 3;
-      out.push({ type: three as Punct, text: three, start, end: i });
-      continue;
-    }
-    const two = src.slice(i, i + 2);
-    if (PUNCT2.includes(two)) {
-      i += 2;
-      out.push({ type: two as Punct, text: two, start, end: i });
-      continue;
-    }
-    if (PUNCT1.includes(c)) {
+  const start = i;
+  const c = src[i];
+  const at = (j: number) => (j < to ? src[j] : undefined);
+
+  if (isDigit(c)) {
+    while (isDigit(at(i))) i++;
+    if (at(i) === '.' && isDigit(at(i + 1))) {
       i++;
-      out.push({ type: c as Punct, text: c, start, end: i });
-      continue;
+      while (isDigit(at(i))) i++;
     }
-    fail(`unexpected character '${c}'`, start);
+    if (at(i) === 'e' || at(i) === 'E') {
+      let j = i + 1;
+      if (at(j) === '+' || at(j) === '-') j++;
+      if (!isDigit(at(j))) fail('malformed number exponent', start, j);
+      i = j;
+      while (isDigit(at(i))) i++;
+    }
+    const text = src.slice(start, i);
+    return { type: 'num', text, value: Number(text), start, end: i };
   }
 
-  out.push({ type: 'eof', text: '', start: i, end: i });
-  return out;
+  if (isIdentStart(c)) {
+    while (isIdentPart(at(i))) i++;
+    const text = src.slice(start, i);
+    return { type: isKeyword(text) ? text : 'ident', text, start, end: i };
+  }
+
+  if (c === '"' || c === "'") {
+    let value = '';
+    i++;
+    for (;;) {
+      if (i >= to || src[i] === '\n') fail('unterminated string', start, i);
+      const ch = src[i];
+      if (ch === c) {
+        i++;
+        break;
+      }
+      if (ch === '\\') {
+        const [decoded, len] = escape(src, i, to);
+        value += decoded;
+        i += len;
+        continue;
+      }
+      value += ch;
+      i++;
+    }
+    return { type: 'str', text: src.slice(start, i), value, start, end: i };
+  }
+
+  if (c === '`') {
+    const parts: TemplatePart[] = [];
+    let text = '';
+    i++;
+    for (;;) {
+      if (i >= to) fail('unterminated template', start, i);
+      const ch = src[i];
+      if (ch === '`') {
+        i++;
+        break;
+      }
+      if (ch === '\\') {
+        const [decoded, len] = escape(src, i, to);
+        text += decoded;
+        i += len;
+      } else if (ch === '$' && at(i + 1) === '{') {
+        if (text) parts.push({ kind: 'text', value: text });
+        text = '';
+        const close = closingBrace(src, i + 2, to, i);
+        parts.push({ kind: 'expr', start: i + 2, end: close });
+        i = close + 1;
+      } else {
+        // templates may span lines
+        text += ch;
+        i++;
+      }
+    }
+    if (text) parts.push({ kind: 'text', value: text });
+    return { type: 'template', text: src.slice(start, i), parts, start, end: i };
+  }
+
+  for (const op of [...PUNCT3, ...PUNCT2]) {
+    if (src.startsWith(op, i) && i + op.length <= to) {
+      return { type: op as Punct, text: op, start, end: i + op.length };
+    }
+  }
+  if (PUNCT1.includes(c)) return { type: c as Punct, text: c, start, end: i + 1 };
+  return fail(`unexpected character '${c}'`, start);
 }

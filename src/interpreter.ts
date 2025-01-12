@@ -2,6 +2,7 @@ import type { BinaryOp, Node } from './ast.js';
 import { DslError, type Span } from './errors.js';
 import { parse } from './parser.js';
 import { BUILTINS } from './stdlib/index.js';
+import { toDisplayString } from './stdlib/strings.js';
 import {
   Builtin,
   Lambda,
@@ -122,6 +123,15 @@ export class Interpreter implements Runtime {
       }
       case 'Binary':
         return this.binary(node.op, node.left, node.right, scope, node.span);
+      case 'Template': {
+        let out = '';
+        for (const part of node.parts) {
+          out +=
+            typeof part === 'string' ? part : toDisplayString(this.eval(part, scope), part.span);
+        }
+        this.tick(out.length, node.span);
+        return out;
+      }
       case 'Pipe': {
         // `x | f(a, b)` is f(x, a, b); anything else on the right must evaluate to a function
         const left = this.eval(node.left, scope);

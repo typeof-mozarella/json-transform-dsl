@@ -31,7 +31,7 @@ function join(a: Span, b: Span): Span {
 }
 
 export function parse(src: string): Node {
-  const p = new Parser(tokenize(src));
+  const p = new Parser(src, tokenize(src));
   const node = p.expression(0);
   p.expect('eof', 'end of input');
   return node;
@@ -43,7 +43,14 @@ class Parser {
   // nodes that came out of parentheses; a path continuing after `(...)` starts a new path
   private readonly grouped = new WeakSet<Node>();
 
-  constructor(private readonly tokens: Token[]) {}
+  constructor(
+    private readonly src: string,
+    private readonly tokens: Token[],
+    // interpolations are parsed by a nested parser that inherits the depth so far
+    nesting = 0,
+  ) {
+    this.nesting = nesting;
+  }
 
   peek(): Token {
     return this.tokens[this.pos];
@@ -118,6 +125,20 @@ class Parser {
         return { type: 'Literal', value: false, span };
       case 'null':
         return { type: 'Literal', value: null, span };
+      case 'template': {
+        const parts = t.parts!.map((part) => {
+          if (part.kind === 'text') return part.value;
+          const inner = new Parser(
+            this.src,
+            tokenize(this.src, part.start, part.end),
+            this.nesting,
+          );
+          const node = inner.expression(0);
+          inner.expect('eof', "'}'");
+          return node;
+        });
+        return { type: 'Template', parts, span };
+      }
       case 'ident':
         if (this.peek().type === '=>') {
           return this.lambdaBody([{ name: t.text, span }], span);
