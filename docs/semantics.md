@@ -70,6 +70,14 @@ Division or modulo by zero is an error, and so is any arithmetic result that isn
 number. Deep equality compares arrays element by element and objects by their own keys,
 ignoring key order. Functions are only equal to themselves.
 
+## Templates
+
+`` `Hello ${.name}, you have ${length(.items)} items` `` evaluates each interpolation and
+converts it the way `to_string` does: strings as they are, numbers, booleans and `null` as
+their JSON text, arrays and objects as compact JSON. A function is an error. The result is
+charged to fuel by its length. The checker warns when an interpolated value can be `null`,
+since that prints as the text `null`.
+
 ## Bindings and functions
 
 `let a = 1, b = a + 1 in ...` binds left to right; each value sees the bindings before it.

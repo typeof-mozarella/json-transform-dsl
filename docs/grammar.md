@@ -18,10 +18,14 @@ number     = digits [ "." digits ] [ ( "e" | "E" ) [ "+" | "-" ] digits ] ;
 digits     = digit { digit } ;
 
 string     = '"' { char | escape } '"' | "'" { char | escape } "'" ;
-escape     = "\" ( '"' | "'" | "\" | "/" | "b" | "f" | "n" | "r" | "t" | "u" hex hex hex hex ) ;
+template   = "`" { char | newline | escape | "${" expr "}" } "`" ;
+escape     = "\" ( '"' | "'" | "`" | "$" | "\" | "/" | "b" | "f" | "n" | "r" | "t"
+                  | "u" hex hex hex hex ) ;
 ```
 
-Strings can't contain a raw line break. Numbers have no sign; `-1` is unary minus applied to
+Strings can't contain a raw line break; templates can. Inside a template, `${` starts an
+interpolation that runs to the matching `}` (the lexer actually tokenizes what's inside, so
+braces in strings or nested templates don't confuse it); write `\${` for a literal `${`. Numbers have no sign; `-1` is unary minus applied to
 `1`. The longest operator wins, so `=>` is one token and `a=>b` is a lambda.
 
 ## Expressions
@@ -45,7 +49,7 @@ segment    = "." name | ".*" | "[" "*" "]" | "[" expr "]" | "[" [ expr ] ":" [ e
 call       = "(" [ expr { "," expr } [ "," ] ] ")" ;
 name       = ident | keyword | string ;
 
-primary    = number | string | "true" | "false" | "null"
+primary    = number | string | template | "true" | "false" | "null"
            | input
            | ident
            | "(" expr ")"

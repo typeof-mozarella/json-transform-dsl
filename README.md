@@ -80,6 +80,7 @@ suggests `[*]`).
 42  1.5e3  "text"  'text'  true  false  null
 [1, 2, ...more]                      // arrays, with spread
 {id: .id, "full name": n, total, ...extra, [key]: value}
+`Order ${.id}: ${length(.items)} items`   // template strings
 ```
 
 `{total}` is short for `{total: total}`. Computed keys (`[key]: value`) must be strings.
