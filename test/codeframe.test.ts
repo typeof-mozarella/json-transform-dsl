@@ -51,4 +51,13 @@ describe('code frames', () => {
   it('falls back for errors without a span', () => {
     expect(formatError('', new Error('x'))).toBe('error: Error: x');
   });
+
+  it('keeps carets aligned when the line has tabs', () => {
+    const src = '\tlet x = 1 in\n\t\tx + "a"';
+    const out = formatError(
+      src,
+      errorOf(() => evaluate(src, null)),
+    );
+    expect(out.split('\n').slice(-2)).toEqual(['2 | \t\tx + "a"', '  | \t\t^^^^^^^']);
+  });
 });

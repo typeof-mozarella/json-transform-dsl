@@ -38,12 +38,14 @@ export function codeFrame(
   const pad = ' '.repeat(gutter);
   // spans can run over several lines, only the first one is underlined
   const width = Math.max(1, Math.min(span.end - span.start, text.length - (col - 1)));
+  // copy tabs from the source line so the carets line up whatever the tab width is
+  const indent = text.slice(0, col - 1).replace(/[^\t]/g, ' ');
   const out = [
     `${label}: ${message}`,
     `${pad}--> ${line}:${col}`,
     `${pad} |`,
     `${line} | ${text}`,
-    `${pad} | ${' '.repeat(col - 1)}${'^'.repeat(width)}`,
+    `${pad} | ${indent}${'^'.repeat(width)}`,
   ];
   if (hint) out.push(`${pad} = hint: ${hint}`);
   return out.join('\n');
