@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluate } from '../src/interpreter.js';
+import { evaluate, evaluateWithStats } from '../src/interpreter.js';
 import { parse } from '../src/parser.js';
 import { DslError } from '../src/errors.js';
 
@@ -56,5 +56,21 @@ describe('allocation', () => {
 
   it('charges join by separator size', () => {
     limitError(() => evaluate('join(range(1000), pad_start("", 1000))', null, { fuel: 100_000 }));
+  });
+});
+
+describe('stats', () => {
+  it('reports the fuel a program used', () => {
+    const { value, fuelUsed } = evaluateWithStats('map(range(10), x => x * 2) | sum', null);
+    expect(value).toBe(90);
+    // a handful of nodes per element plus what the builtins charge
+    expect(fuelUsed).toBeGreaterThan(30);
+    expect(fuelUsed).toBeLessThan(100);
+  });
+
+  it('uses exactly the budget a program needs', () => {
+    const { fuelUsed } = evaluateWithStats('[1, 2, 3] | map(x => x + 1)', null);
+    expect(evaluate('[1, 2, 3] | map(x => x + 1)', null, { fuel: fuelUsed })).toEqual([2, 3, 4]);
+    limitError(() => evaluate('[1, 2, 3] | map(x => x + 1)', null, { fuel: fuelUsed - 1 }));
   });
 });

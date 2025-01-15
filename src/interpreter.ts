@@ -38,10 +38,29 @@ export function evaluate(src: string, input: unknown, options: EvalOptions = {})
 }
 
 export function run(ast: Node, input: unknown, options: EvalOptions = {}): JsonValue {
+  return runWithStats(ast, input, options).value;
+}
+
+export interface EvalResult {
+  value: JsonValue;
+  // how much of the budget the program needed, handy for picking a limit
+  fuelUsed: number;
+}
+
+export function evaluateWithStats(
+  src: string,
+  input: unknown,
+  options: EvalOptions = {},
+): EvalResult {
+  return runWithStats(parse(src), input, options);
+}
+
+export function runWithStats(ast: Node, input: unknown, options: EvalOptions = {}): EvalResult {
   const problem = findNonJson(input);
   if (problem) throw new DslError('runtime', `input is not plain JSON: ${problem}`);
   const interp = new Interpreter(input as Value, options);
-  return toJson(interp.eval(ast, null), ast.span);
+  const value = toJson(interp.eval(ast, null), ast.span);
+  return { value, fuelUsed: interp.fuelUsed };
 }
 
 function fail(message: string, span: Span): never {
@@ -61,6 +80,7 @@ function toJson(v: Value, span: Span): JsonValue {
 
 export class Interpreter implements Runtime {
   private fuel: number;
+  private readonly budget: number;
   private readonly maxDepth: number;
   private depth = 0;
   private readonly clock: () => number;
@@ -69,13 +89,17 @@ export class Interpreter implements Runtime {
     private readonly input: Value,
     options: EvalOptions = {},
   ) {
-    this.fuel = options.fuel ?? DEFAULT_FUEL;
+    this.fuel = this.budget = options.fuel ?? DEFAULT_FUEL;
     this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
     this.clock = options.now ?? Date.now;
   }
 
   now(): number {
     return this.clock();
+  }
+
+  get fuelUsed(): number {
+    return Math.min(this.budget, this.budget - this.fuel);
   }
 
   tick(cost: number, span: Span): void {

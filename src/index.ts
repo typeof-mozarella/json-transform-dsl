@@ -1,6 +1,13 @@
 export { tokenize } from './lexer.js';
 export { parse } from './parser.js';
-export { evaluate, run, type EvalOptions } from './interpreter.js';
+export {
+  evaluate,
+  evaluateWithStats,
+  run,
+  runWithStats,
+  type EvalOptions,
+  type EvalResult,
+} from './interpreter.js';
 export { DslError, type Span } from './errors.js';
 export { codeFrame, formatDiagnostic, formatError, lineCol } from './codeframe.js';
 export { print } from './printer.js';

@@ -1,7 +1,7 @@
 import { forceLinting } from '@codemirror/lint';
 import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { check, evaluate, formatError, showType } from '../../src/index.js';
+import { check, evaluateWithStats, formatError, showType } from '../../src/index.js';
 import { Editor } from './Editor';
 import { dslCompletions } from './complete';
 import { EXAMPLES } from './examples';
@@ -12,7 +12,13 @@ import { useDebounced } from './useDebounced';
 
 const JSON_EXTENSIONS = [jsonLanguage];
 
-function run(program: string, inputText: string): { ok: boolean; text: string } {
+interface RunResult {
+  ok: boolean;
+  text: string;
+  fuelUsed?: number;
+}
+
+function run(program: string, inputText: string): RunResult {
   let input: unknown;
   try {
     input = JSON.parse(inputText);
@@ -20,7 +26,8 @@ function run(program: string, inputText: string): { ok: boolean; text: string } 
     return { ok: false, text: `input is not valid JSON: ${(e as Error).message}` };
   }
   try {
-    return { ok: true, text: JSON.stringify(evaluate(program, input), null, 2) };
+    const { value, fuelUsed } = evaluateWithStats(program, input);
+    return { ok: true, text: JSON.stringify(value, null, 2), fuelUsed };
   } catch (e) {
     return { ok: false, text: formatError(program, e) };
   }
@@ -134,7 +141,12 @@ export function App() {
             </div>
           </section>
           <section className="pane">
-            <div className="pane-title">output</div>
+            <div className="pane-title">
+              output
+              {result.fuelUsed !== undefined && (
+                <span className="fuel">{result.fuelUsed.toLocaleString('en')} fuel</span>
+              )}
+            </div>
             <pre className={result.ok ? 'ok' : 'error'}>{result.text}</pre>
           </section>
         </div>
