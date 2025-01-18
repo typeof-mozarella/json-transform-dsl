@@ -135,8 +135,8 @@ The parser has its own limit of 256 nested levels.
 
 ## Dates
 
-Dates are ISO 8601 strings. Parsing accepts `YYYY-MM-DD`, and `YYYY-MM-DDTHH:mm`, with
-optional seconds, fraction and `Z` or `+HH:MM` offset (a space works instead of `T`).
+Dates are ISO 8601 strings. Parsing accepts `YYYY-MM-DD` and `YYYY-MM-DDTHH:mm` with
+optional seconds, fraction and a `Z` or `+HH:MM` offset (a space works instead of `T`).
 Timestamps without an offset are UTC. Results are UTC (`...Z`); a date-only value stays
 date-only through `date_add` with days, weeks, months or years. Adding months clamps to the
 end of the month: `2024-01-31` plus one month is `2024-02-29`. Years 0000-9999 only. `now()`
