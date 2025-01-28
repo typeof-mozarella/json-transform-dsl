@@ -37,6 +37,7 @@ try {
 | export                               | what it does                                                     |
 | ------------------------------------ | ---------------------------------------------------------------- |
 | `evaluate(src, input, options?)`     | parse and run; throws `DslError`                                 |
+| `evaluateWithStats(src, input, options?)` | same, plus how much fuel the program used           |
 | `parse(src)` / `run(ast, input, options?)` | the same in two steps, to reuse a parsed program           |
 | `check(src, schema?)`                | static diagnostics and the inferred result type, never throws on bad source |
 | `formatError(src, e)`, `formatDiagnostic(src, d)` | code frames                                         |
@@ -196,6 +197,8 @@ Callbacks get `(item, index)`; `reduce` passes `(acc, item, index)`.
 | `date_diff(from, to, unit)` | whole units between two dates, truncated toward zero |
 | `date_format(d, pattern)` | YYYY YY MMMM MMM MM M DD D dddd ddd HH H mm ss SSS; [text] is literal |
 | `date_part(d, part)` | year, month, day, hour, minute, second, millisecond or weekday (Monday = 1) |
+| `date_trunc(d, unit)` | start of the year, month, ISO week (Monday), day, hour, minute or second |
+| `iso_week(d)` | ISO 8601 week number, 1-53 |
 | `to_epoch_ms(d)` | milliseconds since 1970-01-01T00:00:00Z |
 | `from_epoch_ms(ms)` | ISO timestamp from epoch milliseconds |
 

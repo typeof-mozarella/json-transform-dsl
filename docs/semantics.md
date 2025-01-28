@@ -141,3 +141,7 @@ Timestamps without an offset are UTC. Results are UTC (`...Z`); a date-only valu
 date-only through `date_add` with days, weeks, months or years. Adding months clamps to the
 end of the month: `2024-01-31` plus one month is `2024-02-29`. Years 0000-9999 only. `now()`
 reads the clock passed in the options (`{ now: () => Date.now() }` by default).
+
+`date_trunc(d, "week")` goes back to Monday, as ISO 8601 weeks do, and `iso_week` numbers
+weeks the ISO way: week 1 is the one with the year's first Thursday, so `2024-12-30` is in
+week 1 (of 2025) and `2021-01-03` in week 53 (of 2020).
