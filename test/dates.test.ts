@@ -116,3 +116,40 @@ describe('date builtins', () => {
     expect(() => ev('date_add("9999-12-31", 1, "day")')).toThrow(/out of range/);
   });
 });
+
+describe('date_trunc and iso_week', () => {
+  it('truncates', () => {
+    const t = '"2025-01-29T13:45:12.345Z"';
+    expect(ev(`date_trunc(${t}, "year")`)).toBe('2025-01-01T00:00:00.000Z');
+    expect(ev(`date_trunc(${t}, "month")`)).toBe('2025-01-01T00:00:00.000Z');
+    expect(ev(`date_trunc(${t}, "week")`)).toBe('2025-01-27T00:00:00.000Z');
+    expect(ev(`date_trunc(${t}, "days")`)).toBe('2025-01-29T00:00:00.000Z');
+    expect(ev(`date_trunc(${t}, "hour")`)).toBe('2025-01-29T13:00:00.000Z');
+    expect(ev(`date_trunc(${t}, "minute")`)).toBe('2025-01-29T13:45:00.000Z');
+    expect(ev(`date_trunc(${t}, "second")`)).toBe('2025-01-29T13:45:12.000Z');
+  });
+
+  it('keeps date-only values date-only', () => {
+    expect(ev('date_trunc("2025-01-29", "month")')).toBe('2025-01-01');
+    expect(ev('date_trunc("2025-01-26", "week")')).toBe('2025-01-20');
+    expect(ev('date_trunc("2025-01-29", "hour")')).toBe('2025-01-29T00:00:00.000Z');
+  });
+
+  it('rejects unknown units', () => {
+    expect(() => ev('date_trunc("2025-01-29", "decade")')).toThrow(/unit must be/);
+  });
+
+  it('numbers ISO weeks', () => {
+    const cases: [string, number][] = [
+      ['2025-01-01', 1],
+      ['2024-12-30', 1], // belongs to 2025-W01
+      ['2024-12-29', 52],
+      ['2021-01-03', 53], // still 2020-W53
+      ['2020-12-31', 53],
+      ['2026-01-01', 1],
+      ['2027-01-01', 53],
+      ['2025-06-15', 24],
+    ];
+    for (const [d, w] of cases) expect(ev(`iso_week("${d}")`), d).toBe(w);
+  });
+});

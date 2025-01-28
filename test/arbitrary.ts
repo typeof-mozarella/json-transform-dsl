@@ -237,6 +237,8 @@ const BUILTIN_NAMES = [
   'date_diff',
   'date_format',
   'date_part',
+  'date_trunc',
+  'iso_week',
 ];
 
 const FIELDS = ['a', 'b', 'items', 'name', 'n', 'at'];

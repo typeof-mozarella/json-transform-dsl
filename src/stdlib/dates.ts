@@ -255,6 +255,55 @@ function datePart(v: DateValue, part: string): number {
   }
 }
 
+export const TRUNC_UNITS = ['year', 'month', 'week', 'day', 'hour', 'minute', 'second'].flatMap(
+  (u) => [u, `${u}s`],
+);
+
+// start of the year/month/ISO week/... that v falls in
+export function truncDate(v: DateValue, unit: string): DateValue {
+  const u = unit.endsWith('s') ? unit.slice(0, -1) : unit;
+  const d = new Date(v.ms);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  const keepsDate = u === 'year' || u === 'month' || u === 'week' || u === 'day';
+  let ms: number;
+  switch (u) {
+    case 'year':
+      ms = utc(y, 1, 1);
+      break;
+    case 'month':
+      ms = utc(y, m, 1);
+      break;
+    case 'week':
+      // ISO weeks start on Monday
+      ms = utc(y, m, day) - ((d.getUTCDay() + 6) % 7) * FIXED_UNITS.day;
+      break;
+    case 'day':
+      ms = utc(y, m, day);
+      break;
+    case 'hour':
+      ms = utc(y, m, day, d.getUTCHours());
+      break;
+    case 'minute':
+      ms = utc(y, m, day, d.getUTCHours(), d.getUTCMinutes());
+      break;
+    default:
+      ms = utc(y, m, day, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
+  }
+  return { ms, dateOnly: v.dateOnly && keepsDate };
+}
+
+// ISO 8601 week number: the week with the year's first Thursday is week 1
+export function isoWeek(v: DateValue): number {
+  const d = new Date(v.ms);
+  const weekday = (d.getUTCDay() + 6) % 7; // Monday = 0
+  const thursday =
+    utc(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()) + (3 - weekday) * FIXED_UNITS.day;
+  const jan1 = utc(new Date(thursday).getUTCFullYear(), 1, 1);
+  return Math.floor((thursday - jan1) / FIXED_UNITS.week) + 1;
+}
+
 export const DATE_BUILTINS = [
   new Builtin(
     'parse_date',
@@ -328,5 +377,20 @@ export const DATE_BUILTINS = [
       }
       return datePart(v, p);
     },
+  ),
+  new Builtin(
+    'date_trunc',
+    ['d', 'unit'],
+    'start of the year, month, ISO week (Monday), day, hour, minute or second',
+    ([d, u], _rt, span) => {
+      const v = dateArg('date_trunc', d, span);
+      if (typeof u !== 'string' || !TRUNC_UNITS.includes(u)) {
+        fail('date_trunc(): unit must be year, month, week, day, hour, minute or second', span);
+      }
+      return dateResult('date_trunc', truncDate(v, u), span);
+    },
+  ),
+  new Builtin('iso_week', ['d'], 'ISO 8601 week number, 1-53', ([d], _rt, span) =>
+    isoWeek(dateArg('iso_week', d, span)),
   ),
 ];

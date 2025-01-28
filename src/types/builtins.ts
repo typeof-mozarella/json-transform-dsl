@@ -1,5 +1,5 @@
 import type { Span } from '../errors.js';
-import { DATE_PARTS, DATE_UNITS } from '../stdlib/dates.js';
+import { DATE_PARTS, DATE_UNITS, TRUNC_UNITS } from '../stdlib/dates.js';
 import { closest } from './suggest.js';
 import {
   ANY,
@@ -301,6 +301,12 @@ export const RULES: Record<string, Rule> = {
     return NUMBER;
   },
   date_format: strings(2, STRING),
+  date_trunc: (cx) => {
+    cx.expect(0, ['string']);
+    option(cx, 1, TRUNC_UNITS, 'unit');
+    return STRING;
+  },
+  iso_week: strings(1, NUMBER),
   date_part: (cx) => {
     cx.expect(0, ['string']);
     option(cx, 1, DATE_PARTS, 'part');
