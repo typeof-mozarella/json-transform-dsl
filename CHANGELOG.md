@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0 - 2025-01-31
+
+### Added
+
+- template strings: `` `Order ${.id}: ${length(.items)} items` ``
+- slices on arrays and strings: `.items[1:3]`, `.name[:-1]`
+- the checker narrows types after null checks: `if .note != null then upper(.note) else ""`
+  and `.note == null or ...` no longer warn
+- `date_trunc` and `iso_week`
+- `evaluateWithStats` / `runWithStats` report how much fuel a program used; the playground
+  shows it next to the output
+
+### Changed
+
+- React 19, Vite 6, Vitest 3, TypeScript 5.7 for development and the playground
+- CI uploads the coverage report
+
+### Fixed
+
+- code frames put the carets in the wrong place when the line contained tabs
+
+Tried and dropped: typing `xs[0]` as `T | null`. Correct, but far too noisy.
+
 ## 0.3.0 - 2024-12-10
 
 The playground.
