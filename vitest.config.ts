@@ -7,10 +7,11 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       reporter: ['text', 'html'],
+      // property tests keep this high; fail loudly if that changes
       thresholds: {
-        lines: 90,
-        functions: 90,
-        branches: 85,
+        lines: 95,
+        functions: 95,
+        branches: 92,
       },
     },
   },
